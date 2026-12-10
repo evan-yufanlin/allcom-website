@@ -28,6 +28,8 @@ const TEXT_SOURCES = [
   "src/lib/generator.ts",
   "src/lib/generatorDrawing.ts",
   "src/components/GeneratorPdf.tsx",
+  "src/lib/equipment.ts",
+  "src/components/EquipmentPdf.tsx",
   "src/data/contact.ts",
 ];
 const OUT_DIR = "public/fonts";
