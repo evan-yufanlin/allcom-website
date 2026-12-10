@@ -365,6 +365,20 @@ export const roomLabel = (e: Pick<Equipment, "room" | "roomNo">) =>
 
 export const equipLabel = (e: Pick<Equipment, "tag" | "name">) => (e.tag ? `${e.tag} ${e.name}` : e.name);
 
+/** 複製新增時之設備編號：結尾為數字者自動加一號（略過已使用之編號，保留補零位數），其他清空（負責人確認 13.5） */
+export function nextTag(tag: string, existing: Iterable<string>): string {
+  const m = /^(.*?)(\d+)$/.exec(tag.trim());
+  if (!m) return "";
+  const taken = new Set([...existing].map((t) => t.trim().toUpperCase()));
+  let n = Number(m[2]);
+  for (let i = 0; i < 10000; i++) {
+    n++;
+    const next = m[1] + String(n).padStart(m[2].length, "0");
+    if (!taken.has(next.toUpperCase())) return next;
+  }
+  return "";
+}
+
 // ---- 統計（第 5 節） ----
 
 export type PowerBucket = Record<Source | "none", { kw: number; kva: number }>;

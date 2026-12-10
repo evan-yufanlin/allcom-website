@@ -7,6 +7,7 @@ import {
   equipmentCsv,
   equipmentStats,
   newEquipment,
+  nextTag,
   parseEquipment,
   powerOf,
   summarizeEquipment,
@@ -138,6 +139,15 @@ console.log("\n版次比較（第 6.2 節）");
   const n = c.metrics.find((m) => m.label === "N 一般市電（kW）")!;
   check("N kW 有差異", n.changed && n.diff?.startsWith("+") === true);
   check("相同清單無差異", compareEquipment(a, a).changes.length === 0 && compareEquipment(a, a).metrics.every((m) => !m.changed));
+}
+
+console.log("\n複製新增之設備編號（第 13.5 節）");
+{
+  check("P-1 → P-2", nextTag("P-1", ["P-1"]) === "P-2");
+  check("P-1 已有 P-2 → P-3", nextTag("P-1", ["P-1", "p-2"]) === "P-3");
+  check("保留補零：AHU-2F-09 → AHU-2F-10", nextTag("AHU-2F-09", []) === "AHU-2F-10");
+  check("EF01 → EF02", nextTag("EF01", []) === "EF02");
+  check("結尾非數字 → 清空", nextTag("P-1A", []) === "" && nextTag("", []) === "");
 }
 
 console.log("\nCSV（第 4.2 節）");

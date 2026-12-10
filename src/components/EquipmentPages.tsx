@@ -9,7 +9,7 @@ import EquipmentStatsView from "@/components/EquipmentStatsView";
 import EquipmentVersionSave from "@/components/EquipmentVersionSave";
 import { Card } from "@/components/ToolFields";
 import { DeleteVersionButton } from "@/components/VersionActions";
-import { compareEquipment, equipmentStats, summarizeEquipment, summaryLine, type EquipmentSummary } from "@/lib/equipment";
+import { compareEquipment, equipLabel, equipmentStats, nextTag, roomLabel, sortEquipment, summarizeEquipment, summaryLine, type EquipmentSummary } from "@/lib/equipment";
 import { getSession } from "@/server/auth";
 import { EQUIPMENT_TOOL, getEquipment, listEquipment, parseSnapshot, toSnapshot, type EquipmentRow, type SnapshotItem } from "@/server/equipment";
 import { VERSION_LIMIT, getProject, getVersion, listVersions, type ProjectRow } from "@/server/projects";
@@ -101,7 +101,18 @@ const roomHints = (rows: EquipmentRow[]): RoomHint[] => {
   return out;
 };
 
-export async function EquipmentEditPage({ code, id }: { code: string; id?: string }) {
+/** 「從既有設備帶入」選單：顯示文字唯一，對應設備編號 */
+const sourceOptions = (rows: EquipmentRow[]) => {
+  const seen = new Set<string>();
+  return sortEquipment(rows).map((r) => {
+    let label = `${equipLabel(r.data)}｜${r.data.floor} ${roomLabel(r.data)}`;
+    if (seen.has(label)) label += `（#${r.id}）`;
+    seen.add(label);
+    return { id: r.id, label };
+  });
+};
+
+export async function EquipmentEditPage({ code, id, from }: { code: string; id?: string; from?: string }) {
   const { session, project } = await guard(code);
   const rows = await listEquipment(code);
   let row: EquipmentRow | null = null;
@@ -109,19 +120,24 @@ export async function EquipmentEditPage({ code, id }: { code: string; id?: strin
     row = /^\d+$/.test(id) ? await getEquipment(code, Number(id)) : null;
     if (!row) notFound();
   }
+  // 複製新增（第 13 節）：帶入既有設備資料，編號自動加一號
+  const src = !row && from && /^\d+$/.test(from) ? (rows.find((r) => r.id === Number(from)) ?? null) : null;
+  const copy = src ? { ...src.data, tag: nextTag(src.data.tag, rows.map((r) => r.data.tag)) } : undefined;
   return (
     <>
       <Header project={project} title={row ? `修改設備：${row.data.tag ? `${row.data.tag} ` : ""}${row.data.name}` : "新增設備"} tab={row ? null : "new"} />
       <section className="px-5 py-8">
         <EquipmentForm
-          key={row?.id ?? "new"}
+          key={row?.id ?? `new-${src?.id ?? ""}`}
           code={code}
           id={row?.id}
-          initial={row?.data}
+          initial={row?.data ?? copy}
+          copiedFrom={src ? `${equipLabel(src.data)}（${src.data.floor} ${roomLabel(src.data)}）` : undefined}
           updatedAt={row?.updated_at.toISOString()}
           createdBy={row?.created_by}
           meta={row ? `首次填寫 ${row.created_by || "—"}（${dt(row.created_at)}）｜最後修改 ${row.updated_by || "—"}（${dt(row.updated_at)}）` : "* 為必填"}
           rooms={roomHints(rows)}
+          sources={row ? [] : sourceOptions(rows)}
           admin={session.admin}
         />
       </section>

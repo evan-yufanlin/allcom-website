@@ -4,6 +4,7 @@
 
 import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { deleteEquipment, saveEquipment } from "@/app/projects/equipmentActions";
 import {
   EFF_DEFAULT,
@@ -116,6 +117,8 @@ export default function EquipmentForm({
   createdBy,
   meta,
   rooms,
+  sources = [],
+  copiedFrom,
   admin,
 }: {
   code: string;
@@ -125,12 +128,18 @@ export default function EquipmentForm({
   createdBy?: string;
   meta?: string;
   rooms: RoomHint[];
+  /** 「從既有設備帶入」選單（新增時） */
+  sources?: { id: number; label: string }[];
+  /** 複製來源設備（顯示提示） */
+  copiedFrom?: string;
   admin: boolean;
 }) {
+  const router = useRouter();
   const listHref = `/projects/${encodeURIComponent(code)}/equipment`;
   const [e, setE] = useState<Equipment>(() => initial ?? newEquipment(typeOf("pump")!));
-  // 新增時以空白表單為比較基準，未輸入前不提醒「未儲存」
-  const [saved, setSaved] = useState(() => JSON.stringify(e));
+  // 新增時以空白表單為比較基準，未輸入前不提醒「未儲存」；複製帶入者視為未儲存
+  const [saved, setSaved] = useState(() => (copiedFrom ? "" : JSON.stringify(e)));
+  const [pick, setPick] = useState("");
   const [at, setAt] = useState(updatedAt ?? null);
   const [rowId, setRowId] = useState(id ?? null);
   const [owner, setOwner] = useState(createdBy ?? "");
@@ -228,6 +237,12 @@ export default function EquipmentForm({
     window.scrollTo({ top: 0 });
   }
 
+  /** 開啟新增頁並帶入某設備（複製新增）；有未儲存修改時先確認 */
+  function copyFrom(sourceId: number) {
+    if (dirty && !window.confirm("目前有未儲存的修改，確定要放棄並帶入其他設備？")) return;
+    router.push(`${listHref}/new?from=${sourceId}`);
+  }
+
   async function remove() {
     if (rowId === null) return;
     if (!window.confirm(`刪除設備「${e.name}」？刪除後無法復原。`)) return;
@@ -243,6 +258,34 @@ export default function EquipmentForm({
 
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-5">
+      {rowId === null && sources.length > 0 && !status && (
+        <label className="flex flex-col gap-1 border border-dashed border-accent bg-background p-3">
+          <span className="text-[0.78rem] font-bold text-accent">從既有設備帶入（選填）</span>
+          <input
+            list="equipment-sources"
+            value={pick}
+            placeholder="輸入編號、名稱或樓層搜尋，選取後帶入資料"
+            onChange={(ev) => {
+              const v = ev.target.value;
+              setPick(v);
+              const hit = sources.find((x) => x.label === v);
+              if (hit) copyFrom(hit.id);
+            }}
+            className="w-full min-w-0 border border-line bg-background px-2 py-1.5 text-[0.85rem] outline-none focus:border-accent"
+          />
+          <datalist id="equipment-sources">
+            {sources.map((x) => (
+              <option key={x.id} value={x.label} />
+            ))}
+          </datalist>
+          <span className="text-[0.7rem] text-muted">帶入全部欄位；設備編號結尾為數字者自動加一號（例：P-1 → P-2），其他編號清空。</span>
+        </label>
+      )}
+      {copiedFrom && rowId === null && (
+        <p className="border border-accent bg-accent-soft px-3 py-2 text-[0.8rem]">
+          已帶入 <b>{copiedFrom}</b> 的資料，請修改後按「新增」。原設備不會改動。
+        </p>
+      )}
       <Section title="基本">
         <div className={grid}>
           <Select<SystemKey>
@@ -444,6 +487,11 @@ export default function EquipmentForm({
           <Link href={listHref} className="py-1.5 text-[0.8rem] text-accent underline">
             回設備清單
           </Link>
+          {rowId !== null && status?.kind !== "added" && (
+            <button type="button" disabled={busy} onClick={() => copyFrom(rowId)} className="border border-accent bg-background px-3 py-1.5 text-[0.78rem] font-bold text-accent">
+              複製新增
+            </button>
+          )}
           {canDelete && (
             <button type="button" disabled={busy} onClick={remove} className="ml-auto border border-[var(--phase-r)] bg-background px-3 py-1.5 text-[0.78rem] text-[var(--phase-r)]">
               刪除
@@ -461,6 +509,9 @@ export default function EquipmentForm({
               <>
                 <button type="button" onClick={continueAdd} className="ml-2 font-bold underline">
                   繼續新增（保留系統、樓層、房間）
+                </button>
+                <button type="button" onClick={() => rowId !== null && copyFrom(rowId)} className="ml-2 font-bold underline">
+                  複製這台再新增
                 </button>
                 <Link href={listHref} className="ml-2 underline">
                   回設備清單
