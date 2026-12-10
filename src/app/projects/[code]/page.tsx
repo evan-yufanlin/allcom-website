@@ -2,8 +2,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { DeleteProjectForm, ProjectInfoForm, ResetPasswordForm } from "@/components/ProjectForms";
 import { Card } from "@/components/ToolFields";
+import { summarizeEquipment, summaryLine } from "@/lib/equipment";
 import { PROJECT_TOOLS, summaryText } from "@/lib/projects/tools";
 import { getSession } from "@/server/auth";
+import { EQUIPMENT_TOOL, listEquipment } from "@/server/equipment";
 import { getProject, listReviews, versionCounts } from "@/server/projects";
 import { deleteProject, logout, resetProjectPassword, updateProject } from "../actions";
 
@@ -15,7 +17,8 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
   if (!session.admin && !session.projects.includes(code)) redirect(`/projects?code=${encodeURIComponent(code)}`);
   const project = await getProject(code);
   if (!project) notFound();
-  const [list, counts] = await Promise.all([listReviews(code), versionCounts(code)]);
+  const [list, counts, equipment] = await Promise.all([listReviews(code), versionCounts(code), listEquipment(code)]);
+  const eqVersions = counts.get(EQUIPMENT_TOOL) ?? 0;
   const reviews = new Map(list.map((r) => [r.tool, r]));
 
   return (
@@ -79,6 +82,30 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
                   </div>
                 );
               })}
+            </div>
+          </Card>
+
+          <Card title="設備清單">
+            <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-background px-3 py-2.5">
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <span className="text-[0.88rem] font-bold">各系統設備資料</span>
+                <span className="text-[0.75rem]">
+                  {equipment.length ? summaryLine(summarizeEquipment(equipment.map((e) => e.data))) : "尚無設備；請各系統負責同事填寫"}
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                {eqVersions > 0 && (
+                  <Link href={`/projects/${encodeURIComponent(code)}/equipment/versions`} className="text-[0.75rem] text-accent underline">
+                    版次（{eqVersions}）
+                  </Link>
+                )}
+                <Link
+                  href={`/projects/${encodeURIComponent(code)}/equipment`}
+                  className={`px-3 py-1 text-[0.78rem] font-bold ${equipment.length ? "border border-accent text-accent" : "bg-accent text-white"}`}
+                >
+                  {equipment.length ? "開啟" : "開始填寫"}
+                </Link>
+              </div>
             </div>
           </Card>
 

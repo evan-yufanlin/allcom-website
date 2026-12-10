@@ -65,6 +65,18 @@ async function ensureSchema(sql: Sql) {
       created_at timestamptz not null default now()
     )`;
   await sql`create index if not exists project_review_versions_tool on project_review_versions (project_code, tool, created_at desc)`;
+  // 設備清單（docs/equipment-list-spec.md 第 7 節）：每筆設備一列，多人同時填寫不互相覆蓋
+  await sql`
+    create table if not exists project_equipment (
+      id bigserial primary key,
+      project_code text not null references projects(code) on delete cascade,
+      data jsonb not null,
+      created_by text not null default '',
+      created_at timestamptz not null default now(),
+      updated_by text not null default '',
+      updated_at timestamptz not null default now()
+    )`;
+  await sql`create index if not exists project_equipment_project on project_equipment (project_code)`;
   await sql`
     create table if not exists login_attempts (
       key text primary key,

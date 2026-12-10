@@ -157,9 +157,9 @@ export async function versionCounts(code: string): Promise<Map<string, number>> 
   return new Map(rows.map((r) => [r.tool, r.n]));
 }
 
-type Tx = TransactionSql;
+export type Tx = TransactionSql;
 
-async function insertVersionTx(
+export async function insertVersionTx(
   tx: Tx,
   v: { code: string; tool: string; name: string; note: string; schemaVersion: number; input: unknown; summary: unknown; auto: boolean; by: string },
 ): Promise<number | null> {

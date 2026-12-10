@@ -17,7 +17,8 @@
     "verify:telecom": "node --experimental-strip-types --no-warnings scripts/verify-telecom.ts",
     "verify:parking-vent": "node --experimental-strip-types --no-warnings scripts/verify-parking-vent.ts",
     "verify:generator": "node --experimental-strip-types --no-warnings scripts/verify-generator.ts",
-    "verify:projects": "node --experimental-strip-types --no-warnings scripts/verify-projects.ts"
+    "verify:projects": "node --experimental-strip-types --no-warnings scripts/verify-projects.ts",
+    "verify:equipment": "node --experimental-strip-types --no-warnings scripts/verify-equipment.ts"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.0",
