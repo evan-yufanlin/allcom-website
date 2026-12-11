@@ -140,6 +140,8 @@ export interface PowerSpec {
   pf: number;
   eff: number;
   source: Source | null;
+  /** 計入用電合計；false 為「填寫規格、不計入合計」（第 2B 節）。供電設備一律 false */
+  counted: boolean;
 }
 
 export interface SpecValue {
@@ -194,7 +196,21 @@ export function newEquipment(type: EquipType, keep?: Partial<Pick<Equipment, "fl
 export function defaultPower(type: EquipType): PowerSpec | null {
   if (type.power === "none" || type.power === "supply") return null;
   const { load, source } = type.power;
-  return { voltage: "3-380", value: null, unit: "kW", load, pf: PF_DEFAULT[load], eff: EFF_DEFAULT, source };
+  return { voltage: "3-380", value: null, unit: "kW", load, pf: PF_DEFAULT[load], eff: EFF_DEFAULT, source, counted: true };
+}
+
+/** 用電填寫方式（第 2B 節） */
+export type PowerMode = "counted" | "uncounted" | "none";
+
+export const powerMode = (p: PowerSpec | null): PowerMode => (!p ? "none" : p.counted ? "counted" : "uncounted");
+
+/** 切換用電填寫方式；已填之用電欄位保留。供電設備不可計入合計 */
+export function withPowerMode(type: EquipType, cur: PowerSpec | null, mode: PowerMode): PowerSpec | null {
+  if (mode === "none") return null;
+  const counted = mode === "counted" && type.power !== "supply";
+  if (cur) return { ...cur, counted };
+  const def = defaultPower(type) ?? { voltage: "3-380", value: null, unit: "kW", load: "electronic", pf: PF_DEFAULT.electronic, eff: EFF_DEFAULT, source: null, counted };
+  return { ...def, counted };
 }
 
 const isNum = (v: unknown, min = 0, max = 1e7): v is number => typeof v === "number" && Number.isFinite(v) && v >= min && v <= max;
@@ -222,7 +238,7 @@ export function parseEquipment(v: unknown): Equipment | string {
   if (weight === undefined) return "重量請輸入數字";
 
   let power: PowerSpec | null = null;
-  if (o.power && type.power !== "supply") {
+  if (o.power) {
     const p = o.power as Record<string, unknown>;
     if (!VOLTAGES.some((x) => x.key === p.voltage)) return "請選擇電壓";
     if (!POWER_UNITS.includes(p.unit as PowerUnit)) return "請選擇耗電量單位";
@@ -240,6 +256,8 @@ export function parseEquipment(v: unknown): Equipment | string {
       pf: p.pf,
       eff: p.eff,
       source: (p.source as Source | undefined) ?? null,
+      // 舊資料無此欄位者視為計入；供電設備一律不計入（避免重複計算）
+      counted: type.power !== "supply" && p.counted !== false,
     };
   }
 
@@ -318,7 +336,7 @@ export function powerOf(e: Pick<Equipment, "power" | "qty">): PowerResult | null
 
 /** 用電欄位未填完整（第 5.4 節） */
 export function powerMissing(e: Equipment): string[] {
-  if (!e.power) return [];
+  if (!e.power || !e.power.counted) return [];
   const m: string[] = [];
   if (e.power.value === null) m.push("耗電量");
   if (!e.power.source) m.push("電源類別");
@@ -409,6 +427,8 @@ export interface EquipmentStats {
   bySystem: { system: SystemKey; power: PowerBucket }[];
   byRoom: { floor: string; room: string; power: PowerBucket }[];
   incomplete: { label: string; floor: string; missing: string[] }[];
+  /** 填寫規格但不計入合計之設備（第 2B 節） */
+  uncounted: { label: string; floor: string; room: string; source: Source | null; supply: boolean; kw: number; kva: number }[];
   /** 供電設備（變壓器、發電機、UPS），不計入用電 */
   supply: number;
   weight: { total: number; missing: number; groups: WeightGroup[] };
@@ -421,6 +441,7 @@ export function equipmentStats(list: Equipment[]): EquipmentStats {
   const rooms = new Map<string, { floor: string; room: string; power: PowerBucket }>();
   const weights = new Map<string, WeightGroup>();
   const incomplete: EquipmentStats["incomplete"] = [];
+  const uncounted: EquipmentStats["uncounted"] = [];
   let supply = 0;
   let total = 0;
   let missingW = 0;
@@ -429,7 +450,9 @@ export function equipmentStats(list: Equipment[]): EquipmentStats {
     const key = `${e.floor}\u0000${room}`;
     if (typeOf(e.type)?.power === "supply") supply++;
     const p = powerOf(e);
-    if (p) {
+    if (e.power && !e.power.counted) {
+      uncounted.push({ label: equipLabel(e), floor: e.floor, room, source: e.power.source, supply: typeOf(e.type)?.power === "supply", kw: p?.totalKw ?? 0, kva: p?.totalKva ?? 0 });
+    } else if (p) {
       add(power, e, p);
       if (!sys.has(e.system)) sys.set(e.system, bucket());
       add(sys.get(e.system)!, e, p);
@@ -457,6 +480,7 @@ export function equipmentStats(list: Equipment[]): EquipmentStats {
     bySystem: SYSTEMS.filter((s) => sys.has(s.key)).map((s) => ({ system: s.key, power: sys.get(s.key)! })),
     byRoom: [...rooms.values()],
     incomplete,
+    uncounted,
     supply,
     weight: { total, missing: missingW, groups: [...weights.values()] },
   };
@@ -555,7 +579,8 @@ function fieldDiffs(a: Equipment, b: Equipment): string[] {
   d("位置說明", a.spot, b.spot);
   d("尺寸", sizeText(a.size), sizeText(b.size));
   d("重量", a.weight === null ? "" : `${fmt(a.weight, 0)} kg`, b.weight === null ? "" : `${fmt(b.weight, 0)} kg`);
-  d("用電", a.power ? "" : "不需用電", b.power ? "" : "不需用電");
+  const mode = { counted: "", uncounted: "填寫規格、不計入合計", none: "不需用電" };
+  d("用電", mode[powerMode(a.power)], mode[powerMode(b.power)]);
   if (a.power && b.power) {
     d("電壓", VOLT_NAME[a.power.voltage], VOLT_NAME[b.power.voltage]);
     d("耗電量", powerText(a.power), powerText(b.power));
@@ -627,7 +652,7 @@ export function equipmentCsv(rows: CsvRow[]): string {
   const head = [
     "系統別", "設備類型", "設備編號", "設備名稱", "數量", "樓層", "房間名稱", "房間編號", "位置說明",
     "長(mm)", "寬(mm)", "高(mm)", "每台重量(kg)", "合計重量(kg)",
-    "電壓", "耗電量", "單位", "負載類型", "功率因數", "效率", "電源類別",
+    "電壓", "耗電量", "單位", "負載類型", "功率因數", "效率", "電源類別", "計入用電合計",
     "每台kW", "每台kVA", "合計kW", "合計kVA",
     "專屬規格", "給水量(L/min)", "給水管徑(mm)", "排水管徑(mm)", "用水說明", "備註", "首次填寫人", "最後修改人", "更新時間",
   ];
@@ -642,7 +667,7 @@ export function equipmentCsv(rows: CsvRow[]): string {
         SYSTEM_NAME[e.system], typeOf(e.type)?.name, e.tag, e.name, e.qty, e.floor, e.room, e.roomNo, e.spot,
         e.size.l, e.size.w, e.size.h, e.weight, e.weight === null ? null : e.weight * e.qty,
         p ? VOLT_NAME[p.voltage] : supply ? "供電設備" : "不需用電", p?.value, p?.unit, p ? LOAD_NAME[p.load] : null, p?.pf,
-        p?.load === "motor" ? p.eff : null, p?.source,
+        p?.load === "motor" ? p.eff : null, p?.source, p ? (p.counted ? "是" : "否") : null,
         pr && r3(pr.kw), pr && r3(pr.kva), pr && r3(pr.totalKw), pr && r3(pr.totalKva),
         specText(e), e.water.flow, e.water.supplyDia, e.water.drainDia, e.water.note, e.note, r.createdBy, r.updatedBy, r.updatedAt,
       ]

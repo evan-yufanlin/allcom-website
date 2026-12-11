@@ -113,6 +113,12 @@ export default function EquipmentPdf({ rows, projectName, title, generatedOn }: 
           設備容量合計（各設備耗電量 × 數量），未乘需量因數，供變壓器、發電機、UPS 容量初估參考。轉動設備填 kW、HP 時視為軸輸出，除以效率得耗電量。
           {st.supply > 0 ? `變壓器、發電機、UPS 等供電設備 ${st.supply} 筆不計入。` : ""}
         </Text>
+        {st.uncounted.length > 0 && (
+          <Text style={s.note}>
+            填寫規格、不計入合計 {st.uncounted.length} 筆：
+            {st.uncounted.map((x) => `${x.floor} ${x.label}${x.source ? ` ${x.source}` : ""}${x.kw ? ` ${fmt(x.kw)} kW` : ""}`).join("；")}
+          </Text>
+        )}
         {st.incomplete.length > 0 && (
           <Text style={[s.note, s.red]}>
             用電資料未填完整 {st.incomplete.length} 筆：{st.incomplete.map((x) => `${x.floor} ${x.label}（缺${x.missing.join("、")}）`).join("；")}
@@ -199,8 +205,12 @@ export default function EquipmentPdf({ rows, projectName, title, generatedOn }: 
                     <Text style={s.sub}>{t?.power === "supply" ? "供電設備" : "不需用電"}</Text>
                   )}
                 </View>
-                <Text style={[s.td, { width: pct(W.src) }, e.power && !e.power.source ? s.red : {}]}>{e.power ? (e.power.source ?? "未選") : ""}</Text>
-                <Text style={[s.td, { width: pct(W.total) }]}>{p ? `${fmt(p.totalKw, 2)}／${fmt(p.totalKva, 2)}` : ""}</Text>
+                <Text style={[s.td, { width: pct(W.src) }, e.power?.counted && !e.power.source ? s.red : {}]}>
+                  {e.power ? `${e.power.source ?? (e.power.counted ? "未選" : "")}${e.power.counted ? "" : "（不計入）"}` : ""}
+                </Text>
+                <Text style={[s.td, { width: pct(W.total) }, e.power?.counted ? {} : s.sub]}>
+                  {p ? `${e.power?.counted ? "" : "（"}${fmt(p.totalKw, 2)}／${fmt(p.totalKva, 2)}${e.power?.counted ? "" : "）"}` : ""}
+                </Text>
                 <View style={{ width: pct(W.by), padding: 3 }}>
                   {[e.water.flow !== null ? `給水 ${fmt(e.water.flow, 2)} L/min` : "", e.water.supplyDia ? `給水管 ${e.water.supplyDia} mm` : "", e.water.drainDia ? `排水管 ${e.water.drainDia} mm` : "", e.water.note, e.note]
                     .filter(Boolean)

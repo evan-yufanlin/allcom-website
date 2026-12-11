@@ -65,7 +65,8 @@ export default function EquipmentList({
           if (system && e.system !== system) return false;
           if (floor && e.floor !== floor) return false;
           if (source === "none") return !e.power;
-          if (source === "missing") return !!e.power && !e.power.source;
+          if (source === "uncounted") return !!e.power && !e.power.counted;
+          if (source === "missing") return !!e.power && e.power.counted && !e.power.source;
           if (source && e.power?.source !== source) return false;
           return true;
         }),
@@ -74,7 +75,7 @@ export default function EquipmentList({
   );
   const totals = shown.reduce(
     (t, r) => {
-      const p = powerOf(r.data);
+      const p = r.data.power?.counted ? powerOf(r.data) : null;
       return { kw: t.kw + (p?.totalKw ?? 0), kva: t.kva + (p?.totalKva ?? 0), kg: t.kg + (r.data.weight ?? 0) * r.data.qty };
     },
     { kw: 0, kva: 0, kg: 0 },
@@ -128,7 +129,8 @@ export default function EquipmentList({
               </option>
             ))}
             <option value="missing">未選電源類別</option>
-            <option value="none">不需用電、供電設備</option>
+            <option value="uncounted">填寫規格、不計入合計</option>
+            <option value="none">不需用電</option>
           </select>
         </label>
         <span className="pb-1.5 text-[0.78rem] text-muted">
@@ -200,8 +202,18 @@ export default function EquipmentList({
                         <span className="text-muted">{t?.power === "supply" ? "供電設備" : "不需用電"}</span>
                       )}
                     </td>
-                    <td className={`${td} font-mono font-bold`}>{e.power ? (e.power.source ?? <span className="font-sans font-normal text-[var(--phase-r)]">未選</span>) : ""}</td>
-                    <td className={`${td} font-mono whitespace-nowrap`}>{p ? `${fmt(p.totalKw, 2)}／${fmt(p.totalKva, 2)}` : ""}</td>
+                    <td className={`${td} font-mono font-bold`}>{e.power ? (
+                        <>
+                          {e.power.source ?? (e.power.counted ? <span className="font-sans font-normal text-[var(--phase-r)]">未選</span> : "")}
+                          {!e.power.counted && <span className="block font-sans text-[0.68rem] font-normal text-muted">不計入</span>}
+                        </>
+                      ) : (
+                        ""
+                      )}
+                    </td>
+                    <td className={`${td} font-mono whitespace-nowrap ${e.power?.counted ? "" : "text-muted"}`}>
+                      {p ? `${e.power?.counted ? "" : "（"}${fmt(p.totalKw, 2)}／${fmt(p.totalKva, 2)}${e.power?.counted ? "" : "）"}` : ""}
+                    </td>
                     <td className={`${td} text-[0.7rem] text-muted`}>
                       {r.updatedBy}
                       <span className="block font-mono">{r.updatedText}</span>

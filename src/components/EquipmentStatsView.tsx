@@ -86,6 +86,21 @@ export default function EquipmentStatsView({ s }: { s: EquipmentStats }) {
           設備容量合計（各設備耗電量 × 數量），未乘需量因數，供變壓器、發電機、UPS 容量初估參考。
           {s.supply > 0 && `變壓器、發電機、UPS 等供電設備 ${s.supply} 筆不計入。`}
         </p>
+        {s.uncounted.length > 0 && (
+          <div className="border border-line bg-background px-3 py-2 text-[0.78rem]">
+            <p className="font-bold">填寫規格、不計入合計（{s.uncounted.length} 筆），供核對：</p>
+            <ul className="mt-1 list-disc pl-5">
+              {s.uncounted.map((x, i) => (
+                <li key={i}>
+                  {x.floor} {x.room} {x.label}
+                  {x.supply && "（供電設備）"}
+                  {x.source && `｜電源 ${x.source}`}
+                  {(x.kw > 0 || x.kva > 0) && `｜${fmt(x.kw)} kW／${fmt(x.kva)} kVA`}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {s.incomplete.length > 0 && (
           <div className="border border-[var(--phase-r)] px-3 py-2 text-[0.78rem]">
             <p className="font-bold text-[var(--phase-r)]">用電資料未填完整（{s.incomplete.length} 筆），請補填：</p>
