@@ -10,6 +10,7 @@ import {
   getPasswordHash,
   insertProject,
   removeProject,
+  renameProject,
   removeVersion,
   restoreVersion,
   saveReviewAndVersion,
@@ -95,7 +96,7 @@ export async function logout() {
 export async function createProject(_: FormState, f: FormData): Promise<FormState> {
   await requireAdmin();
   const code = text(f, "code", 20);
-  if (!CODE_PATTERN.test(code)) return { error: "專案編號限英數字、連字號，1～20 字（例：2026-001）", values: keep(f) };
+  if (!CODE_PATTERN.test(code)) return { error: "專案編號限英數字、連字號，1～20 字（例：202600X）", values: keep(f) };
   const fl = fields(f);
   if (typeof fl === "string") return { error: fl, values: keep(f) };
   const password = String(f.get("password") ?? "");
@@ -120,6 +121,18 @@ export async function resetProjectPassword(code: string, _: FormState, f: FormDa
   if (password.length < PASSWORD_MIN) return { error: `專案密碼至少 ${PASSWORD_MIN} 字` };
   await setPasswordHash(code, await hashPassword(password));
   return { message: "已設定新的專案密碼" };
+}
+
+export async function renameProjectCode(code: string, _: FormState, f: FormData): Promise<FormState> {
+  const s = await requireAdmin();
+  const next = text(f, "new_code", 20);
+  if (!CODE_PATTERN.test(next)) return { error: "專案編號限英數字、連字號，1～20 字（例：202600X）", values: keep(f) };
+  if (next === code) return { error: "新編號與目前相同", values: keep(f) };
+  const r = await renameProject(code, next);
+  if (r !== "ok") return { error: r === "exists" ? `專案編號 ${next} 已存在` : "找不到此專案", values: keep(f) };
+  if (s.projects.includes(code)) await setSession({ ...s, projects: s.projects.map((c) => (c === code ? next : c)) });
+  revalidatePath("/projects", "layout");
+  redirect(`/projects/${encodeURIComponent(next)}`);
 }
 
 export async function deleteProject(code: string, _: FormState, f: FormData): Promise<FormState> {

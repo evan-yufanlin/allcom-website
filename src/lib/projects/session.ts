@@ -37,5 +37,5 @@ export async function readSession(token: string | undefined, secret: string, now
 
 export const canAccess = (s: ProjectSession, code: string) => s.admin || s.projects.includes(code);
 
-/** 專案編號：英數字、連字號、底線，1～20 字（建議「年度-流水號」，例：2026-001） */
+/** 專案編號：英數字、連字號、底線，1～20 字（建議「年度＋流水號」，例：2026001） */
 export const CODE_PATTERN = /^[A-Za-z0-9_-]{1,20}$/;
