@@ -7,6 +7,7 @@ import {
   equipmentCsv,
   equipmentStats,
   newEquipment,
+  withPowerMode,
   nextTag,
   parseEquipment,
   powerOf,
@@ -82,8 +83,33 @@ console.log("\n存檔檢查");
   check("類型與系統別不符 → 錯誤", typeof parseEquipment({ ...equip("pump"), system: "hvac" }) === "string");
   check("功率因數 1.2 → 錯誤", typeof parseEquipment(equip("pump", {}, { pf: 1.2 })) === "string");
   const sup = parseEquipment({ ...equip("transformer"), power: { voltage: "3-380", value: 1000, unit: "kVA", load: "electronic", pf: 0.9, eff: 0.85, source: "N" } });
-  check("供電設備存檔時去除用電", typeof sup === "object" && sup.power === null);
+  check("供電設備可填用電規格，但一律不計入合計", typeof sup === "object" && sup.power !== null && sup.power.counted === false);
+  const old = parseEquipment(JSON.parse(JSON.stringify(equip("pump", {}, { value: 5 }), (k, v) => (k === "counted" ? undefined : v))));
+  check("舊資料無 counted 欄位 → 視為計入", typeof old === "object" && old.power?.counted === true);
   check("下拉選項不符 → 錯誤", typeof parseEquipment({ ...equip("fire-pump"), specs: { role: { value: "備用泵" } } }) === "string");
+}
+
+console.log("\n填寫規格、不計入合計（第 2B 節）");
+{
+  const pump = typeOf("pump")!;
+  const p0 = withPowerMode(pump, null, "uncounted")!;
+  check("不需用電 → 填寫規格不計入：帶入轉動設備預設", p0.counted === false && p0.load === "motor");
+  const p1 = withPowerMode(pump, { ...p0, value: 7.5 }, "counted")!;
+  check("切回計入：保留已填耗電量", p1.counted === true && p1.value === 7.5);
+  check("供電設備不能計入", withPowerMode(typeOf("generator")!, null, "counted")!.counted === false);
+  check("不需用電 → null", withPowerMode(pump, p1, "none") === null);
+  const list2 = [
+    equip("pump", { qty: 2 }, { value: 15, unit: "HP", source: "N" }),
+    equip("pump", { name: "備用泵", tag: "P-9" }, { value: 15, unit: "HP", source: "N", counted: false }),
+    { ...equip("generator", { name: "發電機" }), power: { ...withPowerMode(typeOf("generator")!, null, "uncounted")!, value: 500, unit: "kVA" as const, source: "E" as const } },
+  ];
+  const st = equipmentStats(list2);
+  check("不計入之設備不加進 N 合計（仍為 26.33 kW）", near(st.power.N.kw, 26.329));
+  check("發電機 500 kVA 不加進 E 合計", st.power.E.kw === 0);
+  check("不計入清單 2 筆（備用泵、發電機）", st.uncounted.length === 2 && st.uncounted.some((x) => x.label === "P-9 備用泵" && near(x.kw, 13.165)) && st.uncounted.some((x) => x.supply && near(x.kva, 500)));
+  check("不計入者不列入待補填", st.incomplete.length === 0);
+  const csv = equipmentCsv(list2.map((data) => ({ data, createdBy: "", updatedBy: "", updatedAt: "" })));
+  check("CSV 有「計入用電合計」欄（是／否）", csv.includes("計入用電合計") && csv.includes(",是,") && csv.includes(",否,"));
 }
 
 console.log("\n樓層排序（第 4.1 節）");

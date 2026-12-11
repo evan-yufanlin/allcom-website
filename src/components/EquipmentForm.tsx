@@ -16,6 +16,8 @@ import {
   SYSTEMS,
   VOLTAGES,
   defaultPower,
+  powerMode,
+  withPowerMode,
   fmt,
   newEquipment,
   powerOf,
@@ -172,7 +174,11 @@ export default function EquipmentForm({
     // 換類型：專屬欄位清除、用電帶入該類型預設（已填之耗電量、電壓保留）
     setE((x) => {
       const def = defaultPower(t);
-      const power = def && x.power ? { ...def, voltage: x.power.voltage, value: x.power.value, unit: x.power.unit } : def;
+      // 不需用電之類型（水箱）、供電設備回到預設（不填）；其他類型保留已填之耗電量、電壓與填寫方式
+      const power =
+        t.power === "none" || t.power === "supply" || !x.power
+          ? def
+          : withPowerMode(t, { ...(def ?? x.power), voltage: x.power.voltage, value: x.power.value, unit: x.power.unit }, x.power.counted ? "counted" : "uncounted");
       return { ...x, system: t.system, type: t.key, specs: {}, power };
     });
   }
@@ -372,20 +378,30 @@ export default function EquipmentForm({
       )}
 
       <Section title="用電（每台）">
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="用電填寫方式">
+          {(supply
+            ? ([["uncounted", "填寫用電規格（不計入合計）"], ["none", "不填用電規格"]] as const)
+            : ([["counted", "計入用電合計"], ["uncounted", "填寫規格、不計入合計（例：備用機）"], ["none", "不需用電"]] as const)
+          ).map(([m, label]) => (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={powerMode(e.power) === m}
+              onClick={() => set("power", withPowerMode(type, e.power, m))}
+              className={`border px-3 py-1.5 text-[0.8rem] font-bold ${powerMode(e.power) === m ? "border-accent bg-accent text-white" : "border-line bg-background text-accent"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
         {supply ? (
-          <p className="text-[0.8rem] text-muted">{type.name}為供電設備，不計入用電合計（避免重複計算），只統計重量。</p>
+          <p className="text-[0.75rem] text-muted">{type.name}為供電設備，不計入用電合計（避免重複計算）；可填寫用電規格供參考。</p>
         ) : (
-          <>
-            <label className="flex items-center gap-2 text-[0.82rem]">
-              <input
-                type="checkbox"
-                checked={e.power === null}
-                onChange={(ev) => set("power", ev.target.checked ? null : (defaultPower(type) ?? defaultPower(typeOf(`${e.system}-other`)!)))}
-                className="accent-[var(--accent)]"
-              />
-              不需用電
-            </label>
-            {e.power && (
+          e.power &&
+          !e.power.counted && <p className="text-[0.75rem] text-muted">用電規格會顯示在清單、統計與匯出檔，但不計入 N／E／U 合計。</p>
+        )}
+        {e.power && (
               <>
                 <div className={grid}>
                   <Select<VoltKey> label="電壓" value={e.power.voltage} onChange={(v) => setPower({ voltage: v })} options={VOLTAGES.map((v) => ({ value: v.key, label: v.name }))} />
@@ -444,11 +460,9 @@ export default function EquipmentForm({
                   {e.power.load === "motor" && (e.power.unit === "kW" || e.power.unit === "HP") && " 轉動設備之 kW、HP 視為銘牌軸輸出，除以效率得耗電量。"}
                   {e.power.unit === "A" && " 填電流時依電壓、相數換算 kVA。"}
                 </p>
-                {(!e.power.source || e.power.value === null) && <p className="text-[0.75rem] text-[var(--phase-r)]">尚未填{[e.power.value === null && "耗電量", !e.power.source && "電源類別"].filter(Boolean).join("、")}，統計時會列入「待補填」。</p>}
+                {e.power.counted && (!e.power.source || e.power.value === null) && <p className="text-[0.75rem] text-[var(--phase-r)]">尚未填{[e.power.value === null && "耗電量", !e.power.source && "電源類別"].filter(Boolean).join("、")}，統計時會列入「待補填」。</p>}
               </>
             )}
-          </>
-        )}
       </Section>
 
       <Section title="用水（每台，選填）">
