@@ -36,7 +36,7 @@ export function LoginProjectForm({ action, code }: { action: Action; code?: stri
     <form action={run} className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <Field label="專案編號">
-          <input name="code" defaultValue={state.values?.code ?? code} required autoComplete="username" placeholder="例：2026-001" className={input} />
+          <input name="code" defaultValue={state.values?.code ?? code} required autoComplete="username" placeholder="例：202600X" className={input} />
         </Field>
         <Field label="專案密碼">
           <input name="password" type="password" required autoComplete="current-password" className={input} />
@@ -101,8 +101,8 @@ export function CreateProjectForm({ action }: { action: Action }) {
   return (
     <form action={run} className="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="專案編號（年度-流水號）">
-          <input name="code" defaultValue={state.values?.code} required placeholder="例：2026-001" className={input} />
+        <Field label="專案編號（年度＋流水號）">
+          <input name="code" defaultValue={state.values?.code} required placeholder="例：202600X" className={input} />
         </Field>
         <Field label="專案密碼（至少 6 字）">
           <input name="password" type="password" required autoComplete="new-password" className={input} />
@@ -137,6 +137,28 @@ export function ResetPasswordForm({ action }: { action: Action }) {
       </Field>
       <Status state={state} />
       <Submit pending={pending}>重設專案密碼</Submit>
+    </form>
+  );
+}
+
+/** 修改專案編號：檢討、版次、設備清單一併移到新編號 */
+export function RenameProjectForm({ action, code }: { action: Action; code: string }) {
+  const [state, run, pending] = useActionState(action, {});
+  return (
+    <form
+      action={run}
+      onSubmit={(e) => {
+        const next = String(new FormData(e.currentTarget).get("new_code") ?? "").trim();
+        if (!window.confirm(`將專案編號「${code}」改為「${next}」？\n檢討、版次、設備清單一併移到新編號；同事需以新編號重新登入（密碼不變）。`)) e.preventDefault();
+      }}
+      className="flex flex-col gap-3"
+    >
+      <Field label="新的專案編號（例：202600X）" className="sm:max-w-xs">
+        <input name="new_code" defaultValue={state.values?.new_code} required className={input} />
+      </Field>
+      <p className="text-[0.72rem] text-muted">檢討、版次、設備清單一併移到新編號，密碼不變；已登入的同事需以新編號重新登入。</p>
+      <Status state={state} />
+      <Submit pending={pending}>修改專案編號</Submit>
     </form>
   );
 }

@@ -69,6 +69,25 @@ export async function setPasswordHash(code: string, hash: string) {
   await sql`update projects set password_hash = ${hash}, updated_at = now() where code = ${code}`;
 }
 
+/** 修改專案編號：新增新編號之專案列，各資料表改指新編號，再刪除舊列（同一交易） */
+export async function renameProject(from: string, to: string): Promise<"ok" | "exists" | "missing"> {
+  const sql = await db();
+  return sql.begin(async (tx) => {
+    const [old] = await tx`select code from projects where code = ${from} for update`;
+    if (!old) return "missing" as const;
+    const [dup] = await tx`select code from projects where code = ${to}`;
+    if (dup) return "exists" as const;
+    await tx`
+      insert into projects (code, name, site, floors, total_area, owner_staff, note, password_hash, created_at, updated_at)
+      select ${to}, name, site, floors, total_area, owner_staff, note, password_hash, created_at, now() from projects where code = ${from}`;
+    await tx`update project_reviews set project_code = ${to} where project_code = ${from}`;
+    await tx`update project_review_versions set project_code = ${to} where project_code = ${from}`;
+    await tx`update project_equipment set project_code = ${to} where project_code = ${from}`;
+    await tx`delete from projects where code = ${from}`;
+    return "ok" as const;
+  });
+}
+
 export async function removeProject(code: string) {
   const sql = await db();
   await sql`delete from projects where code = ${code}`;

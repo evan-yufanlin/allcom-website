@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { DeleteProjectForm, ProjectInfoForm, ResetPasswordForm } from "@/components/ProjectForms";
+import { DeleteProjectForm, ProjectInfoForm, RenameProjectForm, ResetPasswordForm } from "@/components/ProjectForms";
 import { Card } from "@/components/ToolFields";
 import { summarizeEquipment, summaryLine } from "@/lib/equipment";
 import { PROJECT_TOOLS, summaryText } from "@/lib/projects/tools";
 import { getSession } from "@/server/auth";
 import { EQUIPMENT_TOOL, listEquipment } from "@/server/equipment";
 import { getProject, listReviews, versionCounts } from "@/server/projects";
-import { deleteProject, logout, resetProjectPassword, updateProject } from "../actions";
+import { deleteProject, logout, renameProjectCode, resetProjectPassword, updateProject } from "../actions";
 
 const dt = (d: Date) => d.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
 
@@ -126,6 +126,9 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
           {session.admin && (
             <Card title="管理者">
               <ResetPasswordForm action={resetProjectPassword.bind(null, code)} />
+              <div className="border-t border-dashed border-line pt-4">
+                <RenameProjectForm action={renameProjectCode.bind(null, code)} code={code} />
+              </div>
               <div className="border-t border-dashed border-line pt-4">
                 <DeleteProjectForm action={deleteProject.bind(null, code)} code={code} />
               </div>
