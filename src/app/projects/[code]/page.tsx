@@ -40,6 +40,20 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
 
       <section className="px-5 py-10">
         <div className="mx-auto flex max-w-3xl flex-col gap-6">
+          <Card title="專案資料">
+            <ProjectInfoForm
+              action={updateProject.bind(null, code)}
+              values={{
+                name: project.name,
+                site: project.site,
+                floors: project.floors,
+                total_area: project.total_area,
+                owner_staff: project.owner_staff,
+                note: project.note,
+              }}
+            />
+          </Card>
+
           <Card title="機電空間檢討">
             <div className="flex flex-col divide-y divide-line border border-line">
               {PROJECT_TOOLS.map((t) => {
@@ -107,20 +121,6 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
                 </Link>
               </div>
             </div>
-          </Card>
-
-          <Card title="專案資料">
-            <ProjectInfoForm
-              action={updateProject.bind(null, code)}
-              values={{
-                name: project.name,
-                site: project.site,
-                floors: project.floors,
-                total_area: project.total_area,
-                owner_staff: project.owner_staff,
-                note: project.note,
-              }}
-            />
           </Card>
 
           {session.admin && (
