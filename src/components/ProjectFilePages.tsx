@@ -4,15 +4,18 @@ import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { deleteComment, deleteFileVersion, deleteWholeFile, postComment, uploadFile, uploadVersion } from "@/app/projects/fileActions";
 import { CommentForm, DeleteButton, UploadForm } from "@/components/ProjectFileForms";
+import PdfPreview from "@/components/PdfPreview";
 import { Card } from "@/components/ToolFields";
 import { FILE_TOOLS, MAX_PROJECT_BYTES, fileToolName, fmtSize, isFileTool, typeOfFile } from "@/lib/projectFiles";
-import { getSession } from "@/server/auth";
+import { fileLinkToken, getSession } from "@/server/auth";
 import { getFile, listFiles, projectUsage, type FileListRow } from "@/server/projectFiles";
 import { getProject, type ProjectRow } from "@/server/projects";
 
 const dt = (d: Date) => d.toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
 const base = (code: string) => `/projects/${encodeURIComponent(code)}/files`;
-const raw = (code: string, id: number, v: number, dl = false) => `${base(code)}/${id}/v/${v}${dl ? "?dl=1" : ""}`;
+/** 檔案網址；t 為暫時連結簽章（手機以外部 App 開啟時不帶登入 cookie，第 3.6 節） */
+const raw = (code: string, id: number, v: number, t: string, dl = false) =>
+  `${base(code)}/${id}/v/${v}?t=${encodeURIComponent(t)}${dl ? "&dl=1" : ""}`;
 
 async function guard(code: string) {
   const session = await getSession();
@@ -38,7 +41,7 @@ function Header({ project, title, back, children }: { project: ProjectRow; title
 
 const btn = "border border-accent px-2.5 py-1 text-[0.75rem] font-bold text-accent hover:bg-accent hover:text-white";
 
-function FileRow({ code, f }: { code: string; f: FileListRow }) {
+function FileRow({ code, f, t }: { code: string; f: FileListRow; t: string }) {
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 bg-background px-3 py-2.5">
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -56,7 +59,7 @@ function FileRow({ code, f }: { code: string; f: FileListRow }) {
         )}
       </div>
       <div className="flex items-center gap-2">
-        <a href={raw(code, f.id, f.version)} target="_blank" rel="noopener" className={btn}>
+        <a href={raw(code, f.id, f.version, t)} target="_blank" rel="noopener" className={btn}>
           {typeOfFile(f.filename)?.kind === "download" ? "下載" : "開啟"}
         </a>
       </div>
@@ -69,6 +72,7 @@ function FileRow({ code, f }: { code: string; f: FileListRow }) {
 export async function FileListPage({ code, tool }: { code: string; tool: string }) {
   const { project } = await guard(code);
   const [files, used] = await Promise.all([listFiles(code), projectUsage(code)]);
+  const tokens = new Map(await Promise.all(files.map(async (f) => [f.id, await fileLinkToken(code, f.id, f.version)] as const)));
   const only = isFileTool(tool) ? tool : "";
   const groups = FILE_TOOLS.filter((t) => (only ? t.slug === only : true))
     .map((t) => ({ ...t, files: files.filter((f) => (isFileTool(f.tool) ? f.tool : "general") === t.slug) }))
@@ -101,7 +105,7 @@ export async function FileListPage({ code, tool }: { code: string; tool: string 
               {g.files.length ? (
                 <ul className="flex flex-col divide-y divide-line border border-line">
                   {g.files.map((f) => (
-                    <FileRow key={f.id} code={code} f={f} />
+                    <FileRow key={f.id} code={code} f={f} t={tokens.get(f.id)!} />
                   ))}
                 </ul>
               ) : (
@@ -135,10 +139,9 @@ export async function FileUploadPage({ code, tool }: { code: string; tool: strin
 
 // ---- 檔案頁（第 3～6 節） ----
 
-function Preview({ code, id, version, filename }: { code: string; id: number; version: number; filename: string }) {
+function Preview({ src, filename }: { src: string; filename: string }) {
   const kind = typeOfFile(filename)?.kind ?? "download";
-  const src = raw(code, id, version);
-  if (kind === "pdf") return <iframe src={src} title={filename} className="h-[75vh] w-full border border-line bg-white" />;
+  if (kind === "pdf") return <PdfPreview src={src} title={filename} />;
   if (kind === "html")
     return (
       <iframe
@@ -162,6 +165,8 @@ export async function FileDetailPage({ code, id, version }: { code: string; id: 
   const cur = file.versions.find((v) => v.version === version) ?? latest;
   const isLatest = cur.version === latest.version;
   const tool = isFileTool(file.tool) ? file.tool : "general";
+  const tokens = new Map(await Promise.all(file.versions.map(async (v) => [v.version, await fileLinkToken(code, id, v.version)] as const)));
+  const url = (v: number, dl = false) => raw(code, id, v, tokens.get(v)!, dl);
   return (
     <>
       <Header project={project} title={file.title} back={{ href: `${base(code)}?tool=${tool}`, text: `參考檔案：${fileToolName(tool)}` }}>
@@ -172,11 +177,11 @@ export async function FileDetailPage({ code, id, version }: { code: string; id: 
         {file.note && <p className="mt-1 text-[0.85rem] leading-relaxed whitespace-pre-line">{file.note}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {typeOfFile(cur.filename)?.kind !== "download" && (
-            <a href={raw(code, id, cur.version)} target="_blank" rel="noopener" className={btn}>
+            <a href={url(cur.version)} target="_blank" rel="noopener" className={btn}>
               新分頁開啟
             </a>
           )}
-          <a href={raw(code, id, cur.version, true)} className={btn}>
+          <a href={url(cur.version, true)} className={btn}>
             下載
           </a>
           <a href="#new-version" className={btn}>
@@ -189,7 +194,7 @@ export async function FileDetailPage({ code, id, version }: { code: string; id: 
       </Header>
       <section className="px-5 py-8">
         <div className="mx-auto flex max-w-5xl flex-col gap-6">
-          <Preview code={code} id={id} version={cur.version} filename={cur.filename} />
+          <Preview src={url(cur.version)} filename={cur.filename} />
 
           <Card title={`版次（${file.versions.length}）`}>
             <ul className="flex flex-col divide-y divide-line border border-line">
@@ -210,7 +215,7 @@ export async function FileDetailPage({ code, id, version }: { code: string; id: 
                         檢視
                       </Link>
                     )}
-                    <a href={raw(code, id, v.version, true)} className="text-[0.75rem] text-accent underline">
+                    <a href={url(v.version, true)} className="text-[0.75rem] text-accent underline">
                       下載
                     </a>
                     <DeleteButton
