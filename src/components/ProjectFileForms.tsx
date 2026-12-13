@@ -59,7 +59,7 @@ export function UploadForm({
           name="file"
           accept={ACCEPT}
           required
-          className="text-[0.82rem]"
+          className="w-full cursor-pointer border-2 border-dashed border-accent/40 bg-background p-4 text-[0.85rem] font-normal hover:border-accent file:mr-3 file:cursor-pointer file:border-0 file:bg-accent file:px-4 file:py-2 file:text-[0.85rem] file:font-bold file:text-white"
           onChange={(e) => {
             const f = e.target.files?.[0];
             if (!f) return setFileErr("");
@@ -67,6 +67,7 @@ export function UploadForm({
             if (!titleTouched) setTitle(defaultTitle(cleanFilename(f.name)));
           }}
         />
+        <span className="text-[0.72rem] font-normal text-muted">按「選擇檔案」，或把檔案拖曳到框內。</span>
         {fileErr && <span className={errText}>{fileErr}</span>}
       </label>
       {tools && (
