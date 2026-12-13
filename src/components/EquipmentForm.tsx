@@ -2,7 +2,7 @@
 
 // 設備新增、修改表單（docs/equipment-list-spec.md 第 2、2A、4 節）。手機可填寫。
 
-import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { deleteEquipment, saveEquipment } from "@/app/projects/equipmentActions";
@@ -33,29 +33,9 @@ import {
   type VoltKey,
 } from "@/lib/equipment";
 import { Num, Select, Text } from "@/components/ToolFields";
+import { useFillerName, writeBy } from "@/components/fillerName";
 
-/** 填寫人姓名記在瀏覽器（負責人確認 10.6） */
-const BY_KEY = "allcom-equipment-by";
-const readBy = () => {
-  try {
-    return localStorage.getItem(BY_KEY) ?? "";
-  } catch {
-    return "";
-  }
-};
-const writeBy = (v: string) => {
-  try {
-    localStorage.setItem(BY_KEY, v);
-  } catch {}
-};
-const noSubscribe = () => () => {};
-
-/** 填寫人：預設為瀏覽器記住之姓名，可修改 */
-export function useFillerName(): [string, (v: string) => void] {
-  const stored = useSyncExternalStore(noSubscribe, readBy, () => "");
-  const [typed, setTyped] = useState<string | null>(null);
-  return [typed ?? stored, setTyped];
-}
+export { useFillerName };
 
 const fmtTime = (iso: string) => new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
 
