@@ -77,6 +77,41 @@ async function ensureSchema(sql: Sql) {
       updated_at timestamptz not null default now()
     )`;
   await sql`create index if not exists project_equipment_project on project_equipment (project_code)`;
+  // 參考檔案（docs/project-files-spec.md 第 7 節）：檔案、各版次（含檔案內容）、留言
+  await sql`
+    create table if not exists project_files (
+      id bigserial primary key,
+      project_code text not null references projects(code) on delete cascade,
+      tool text not null,
+      title text not null,
+      note text not null default '',
+      created_by text not null default '',
+      created_at timestamptz not null default now(),
+      updated_at timestamptz not null default now()
+    )`;
+  await sql`create index if not exists project_files_project on project_files (project_code)`;
+  await sql`
+    create table if not exists project_file_versions (
+      id bigserial primary key,
+      file_id bigint not null references project_files(id) on delete cascade,
+      version int not null,
+      filename text not null,
+      size int not null,
+      data bytea not null,
+      created_by text not null default '',
+      created_at timestamptz not null default now(),
+      unique (file_id, version)
+    )`;
+  await sql`
+    create table if not exists project_file_comments (
+      id bigserial primary key,
+      file_id bigint not null references project_files(id) on delete cascade,
+      version int not null,
+      body text not null,
+      created_by text not null default '',
+      created_at timestamptz not null default now()
+    )`;
+  await sql`create index if not exists project_file_comments_file on project_file_comments (file_id, created_at)`;
   await sql`
     create table if not exists login_attempts (
       key text primary key,

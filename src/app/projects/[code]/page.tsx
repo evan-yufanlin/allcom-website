@@ -3,9 +3,11 @@ import { notFound, redirect } from "next/navigation";
 import { DeleteProjectForm, ProjectInfoForm, RenameProjectForm, ResetPasswordForm } from "@/components/ProjectForms";
 import { Card } from "@/components/ToolFields";
 import { summarizeEquipment, summaryLine } from "@/lib/equipment";
+import { EQUIPMENT_SLUG, GENERAL_SLUG, isFileTool } from "@/lib/projectFiles";
 import { PROJECT_TOOLS, summaryText } from "@/lib/projects/tools";
 import { getSession } from "@/server/auth";
 import { EQUIPMENT_TOOL, listEquipment } from "@/server/equipment";
+import { listFiles } from "@/server/projectFiles";
 import { getProject, listReviews, versionCounts } from "@/server/projects";
 import { deleteProject, logout, renameProjectCode, resetProjectPassword, updateProject } from "../actions";
 
@@ -17,7 +19,13 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
   if (!session.admin && !session.projects.includes(code)) redirect(`/projects?code=${encodeURIComponent(code)}`);
   const project = await getProject(code);
   if (!project) notFound();
-  const [list, counts, equipment] = await Promise.all([listReviews(code), versionCounts(code), listEquipment(code)]);
+  const [list, counts, equipment, files] = await Promise.all([listReviews(code), versionCounts(code), listEquipment(code), listFiles(code)]);
+  const fileCount = new Map<string, number>();
+  for (const f of files) {
+    const k = isFileTool(f.tool) ? f.tool : GENERAL_SLUG;
+    fileCount.set(k, (fileCount.get(k) ?? 0) + 1);
+  }
+  const filesLink = (slug: string) => <FilesLink code={code} slug={slug} n={fileCount.get(slug) ?? 0} />;
   const eqVersions = counts.get(EQUIPMENT_TOOL) ?? 0;
   const reviews = new Map(list.map((r) => [r.tool, r]));
 
@@ -54,7 +62,14 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
             />
           </Card>
 
-          <Card title="機電空間檢討">
+          <Card
+            title="機電空間檢討"
+            aside={
+              <Link href={`/projects/${encodeURIComponent(code)}/files`} className="text-[0.75rem] text-accent underline">
+                全部參考檔案（{files.length}）
+              </Link>
+            }
+          >
             <div className="flex flex-col divide-y divide-line border border-line">
               {PROJECT_TOOLS.map((t) => {
                 const r = reviews.get(t.slug);
@@ -73,6 +88,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
                       ) : (
                         <span className="text-[0.75rem] text-muted">{t.ready ? "未開始" : "尚未開放存入專案（可先用即時規劃試算）"}</span>
                       )}
+                      {filesLink(t.slug)}
                     </div>
                     {t.ready ? (
                       <div className="flex items-center gap-2">
@@ -106,6 +122,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
                 <span className="text-[0.75rem]">
                   {equipment.length ? summaryLine(summarizeEquipment(equipment.map((e) => e.data))) : "尚無設備；請各系統負責同事填寫"}
                 </span>
+                {filesLink(EQUIPMENT_SLUG)}
               </div>
               <div className="flex items-center gap-2">
                 {eqVersions > 0 && (
@@ -143,5 +160,15 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[code
         </div>
       </section>
     </>
+  );
+}
+
+/** 檢討項目之參考檔案連結（docs/project-files-spec.md 第 1.2 節） */
+function FilesLink({ code, slug, n }: { code: string; slug: string; n: number }) {
+  const b = `/projects/${encodeURIComponent(code)}/files`;
+  return (
+    <Link href={n ? `${b}?tool=${slug}` : `${b}/new?tool=${slug}`} className={`self-start text-[0.72rem] underline ${n ? "font-bold text-accent" : "text-muted hover:text-accent"}`}>
+      {n ? `參考檔案 ${n}` : "上傳參考檔案"}
+    </Link>
   );
 }

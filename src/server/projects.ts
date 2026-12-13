@@ -83,6 +83,7 @@ export async function renameProject(from: string, to: string): Promise<"ok" | "e
     await tx`update project_reviews set project_code = ${to} where project_code = ${from}`;
     await tx`update project_review_versions set project_code = ${to} where project_code = ${from}`;
     await tx`update project_equipment set project_code = ${to} where project_code = ${from}`;
+    await tx`update project_files set project_code = ${to} where project_code = ${from}`;
     await tx`delete from projects where code = ${from}`;
     return "ok" as const;
   });
