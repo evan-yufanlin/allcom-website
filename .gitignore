@@ -39,3 +39,6 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# pdfjs 資源（scripts/copy-pdfjs.mjs 產生）
+/public/pdfjs

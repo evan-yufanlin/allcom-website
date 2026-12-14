@@ -1,5 +1,6 @@
 // 專案參考檔案驗算（docs/project-files-spec.md）：類型判定、大小上限、檔名、下載標頭。
 // 執行：npm run verify:project-files
+import { FILE_LINK_HOURS, signFileLink, verifyFileLink } from "../src/lib/projects/fileLink.ts";
 import { MAX_FILE_BYTES, checkUpload, cleanFilename, contentDisposition, defaultTitle, fileHeaders, fileToolName, fmtSize, isFileTool, sameName, typeOfFile } from "../src/lib/projectFiles.ts";
 
 let failed = 0;
@@ -32,6 +33,16 @@ check("歸屬項目", isFileTool("substation") && isFileTool("equipment") && isF
 check("項目名稱", fileToolName("substation") === "自設變電站空間檢討" && fileToolName("telecom") === "電信室空間檢討");
 check("大小顯示", fmtSize(191696) === "187 KB" && fmtSize(61648) === "60 KB" && fmtSize(4 * 1024 * 1024) === "4.0 MB");
 check("姓名比對", sameName(" 王小明 ", "王小明") && !sameName("", "") && !sameName("王", "李"));
+
+const sec = "x".repeat(40);
+const now = Date.UTC(2026, 11, 13, 12);
+const tk = await signFileLink("2026001", 5, 2, sec, now);
+check("暫時連結：同檔案版次有效", await verifyFileLink(tk, "2026001", 5, 2, sec, now + 3600e3));
+check("暫時連結：他版次無效", !(await verifyFileLink(tk, "2026001", 5, 1, sec, now)));
+check("暫時連結：他專案無效", !(await verifyFileLink(tk, "2026002", 5, 2, sec, now)));
+check("暫時連結：過期無效", !(await verifyFileLink(tk, "2026001", 5, 2, sec, now + (FILE_LINK_HOURS * 3600 + 60) * 1000)));
+check("暫時連結：金鑰不同無效", !(await verifyFileLink(tk, "2026001", 5, 2, "y".repeat(40), now)));
+check("暫時連結：專案登入憑證不能當連結", !(await verifyFileLink(null, "2026001", 5, 2, sec, now)));
 
 console.log(failed ? `\n${failed} 項不符` : "\n全部吻合");
 process.exit(failed ? 1 : 0);

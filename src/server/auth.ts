@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { EMPTY_SESSION, SESSION_COOKIE, SESSION_DAYS, canAccess, readSession, signSession, type ProjectSession } from "@/lib/projects/session";
+import { signFileLink, verifyFileLink } from "@/lib/projects/fileLink";
 import { db } from "@/server/db";
 
 const secret = () => {
@@ -74,4 +75,13 @@ export async function recordFailure(target: string) {
 export async function clearFailures(target: string) {
   const sql = await db();
   await sql`delete from login_attempts where key = ${await clientKey(target)}`;
+}
+
+/** 參考檔案暫時連結（外部 App 開啟用） */
+export async function fileLinkToken(code: string, id: number, version: number): Promise<string> {
+  return signFileLink(code, id, version, secret());
+}
+
+export async function fileLinkValid(token: string | null, code: string, id: number, version: number): Promise<boolean> {
+  return authConfigured() && verifyFileLink(token, code, id, version, secret());
 }
