@@ -5,7 +5,10 @@ import { SESSION_DAYS, canAccess, readSession, signSession } from "../src/lib/pr
 import { parseSubstationInput, summarizeSubstation, summarizeWaterSupply, summaryText } from "../src/lib/projects/tools.ts";
 import { TEMPLATES } from "../src/lib/substation.ts";
 import { calculateWaterSupply } from "../src/lib/waterSupply.ts";
-import { compareSubstation, compareWaterSupply } from "../src/lib/projects/compare.ts";
+import { compareGenerator, compareSubstation, compareWaterSupply } from "../src/lib/projects/compare.ts";
+import { GENSETS } from "../src/data/generators.ts";
+import { calculateGenerator, unitOf } from "../src/lib/generator.ts";
+import { defaultSettings, findGenset, generatorInput, parseGeneratorForm, refOf, resolveUnit, summarizeGenerator, type GeneratorForm } from "../src/lib/generatorForm.ts";
 import { libraryItem } from "../src/lib/substation.ts";
 import { deriveWaterSupply, parseWaterSupplyForm, type WaterSupplyForm } from "../src/lib/waterSupplyForm.ts";
 
@@ -179,6 +182,45 @@ console.log("\n版次比較：給水水理計算");
   check(`V 差異：${v.a} → ${v.b}（${v.diff}）`, v.a === "15.34 m³" && v.diff === "＋12.5 m³");
   const tp = compareWaterSupply(a, { ...a, county: "臺北市" });
   check("轄區變動列入結果", tp.metrics[0].changed && tp.metrics[0].b === "臺北自來水事業處" && tp.changes.includes("縣市：新北市 → 臺北市"));
+}
+
+// ---- 緊急發電機室存檔格式（docs/generator-spec.md 第 7A 節） ----
+{
+  console.log("\n緊急發電機室");
+  const sized = GENSETS.filter((g) => g.size);
+  const keys = new Set(sized.map((g) => JSON.stringify(refOf(g))));
+  check(`型錄機組識別不重複（${sized.length} 款）`, keys.size === sized.length);
+  check("每款機組可由識別找回", sized.every((g) => findGenset(refOf(g)) === g));
+  const g = GENSETS.find((x) => x.series === "chem-cummins" && x.model === "CH-1000")!;
+  const form: GeneratorForm = { projectName: "測試", required: 1000, basis: "kva", vendor: "all", genset: refOf(g), unit: unitOf(g), settings: defaultSettings() };
+  const parsed = parseGeneratorForm(JSON.parse(JSON.stringify(form)));
+  check("存檔後讀回相同", JSON.stringify(parsed) === JSON.stringify(form));
+  const r = calculateGenerator(generatorInput(parsed!));
+  const sum = summarizeGenerator(parsed!);
+  check(`摘要：${summaryText("generator", sum)}`, sum.area === r.area && sum.tank === r.tank.capacity && summaryText("generator", sum).includes("Standby"));
+  check("單位不明拒收", parseGeneratorForm({ ...form, basis: "hp" }) === null);
+  check("留設距離為負拒收", parseGeneratorForm({ ...form, settings: { ...form.settings, clear: { ...form.settings.clear, front: -1 } } }) === null);
+  check("開口率超過 1 拒收", parseGeneratorForm({ ...form, settings: { ...form.settings, intake: { ...form.settings.intake, ratio: 1.5 } } }) === null);
+  check("不明欄位捨棄", !("evil" in parseGeneratorForm({ ...form, evil: 1 })!) && !("evil" in parseGeneratorForm({ ...form, settings: { ...form.settings, evil: 1 } })!.settings));
+  const gone: GeneratorForm = { ...form, genset: { ...form.genset!, model: "已停產" }, unit: { ...form.unit, label: "舊機型", standbyKw: 777 } };
+  const ru = resolveUnit(gone);
+  check("型錄已無此機型：改用存檔數值", ru.missing && ru.unit.standbyKw === 777);
+  const custom: GeneratorForm = { ...form, genset: null, unit: { label: "自訂機組", standbyKw: 500, size: [3500, 1400, 2000], baseTank: null, fuel: null } };
+  check("自訂機組", resolveUnit(custom).unit.standbyKw === 500 && !resolveUnit(custom).missing);
+
+  const b: GeneratorForm = { ...form, settings: { ...form.settings, hours: 4, clear: { ...form.settings.clear, front: 1200 }, radiatorFlow: 900 } };
+  const c = compareGenerator(form, b);
+  for (const x of c.changes) console.log("  ·", x);
+  check("運轉時數變動", c.changes.includes("運轉時數：2 h → 4 h"));
+  check("前側距離變動", c.changes.some((x) => x.includes("1,000 mm → 1,200 mm")));
+  const front = compareGenerator(form, { ...form, settings: { ...form.settings, clear: { ...form.settings.clear, front: 1200 } } });
+  const w = front.metrics.find((m) => m.label === "機房淨寬")!;
+  check(`只改前側距離：機房淨寬 ${w.a} → ${w.b}（${w.diff}）`, w.diff === "＋200 mm");
+  const t = c.metrics.find((m) => m.label === "日用油箱")!;
+  check(`運轉 4 小時：日用油箱 ${t.a} → ${t.b}`, t.changed);
+  check("排氣百葉由未輸入變為有值", c.metrics.find((m) => m.label === "排氣百葉面積")!.changed);
+  const same = compareGenerator(form, form);
+  check("相同版次無差異", same.changes.length === 0 && same.metrics.every((m) => !m.changed));
 }
 
 console.log(failed ? `\n${failed} 項不符` : "\n全部吻合");

@@ -4,12 +4,14 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { deleteProjectVersion, restoreProjectVersion } from "@/app/projects/actions";
+import GeneratorTool from "@/components/GeneratorTool";
 import SubstationPlan from "@/components/SubstationPlan";
 import SubstationTool from "@/components/SubstationTool";
 import { Card } from "@/components/ToolFields";
 import { DeleteVersionButton, RestoreVersionButton } from "@/components/VersionActions";
 import WaterSupplyTool from "@/components/WaterSupplyTool";
-import { compareSubstation, compareWaterSupply, type Comparison } from "@/lib/projects/compare";
+import { compareGenerator, compareSubstation, compareWaterSupply, type Comparison } from "@/lib/projects/compare";
+import type { GeneratorForm } from "@/lib/generatorForm";
 import { PROJECT_TOOLS, REVIEW_HANDLERS, summaryText, type ProjectToolSlug, type SubstationInput } from "@/lib/projects/tools";
 import { calculateSubstation } from "@/lib/substation";
 import { buildDrawing } from "@/lib/substationDrawing";
@@ -213,6 +215,8 @@ export async function VersionViewPage({ code, tool, id }: { code: string; tool: 
         </div>
         {tool === "substation" ? (
           <SubstationTool initial={parsed as SubstationInput} readOnly />
+        ) : tool === "generator" ? (
+          <GeneratorTool initial={parsed as GeneratorForm} readOnly />
         ) : (
           <WaterSupplyTool initial={parsed as WaterSupplyForm} readOnly />
         )}
@@ -251,7 +255,9 @@ export async function ComparePage({ code, tool, a, b }: { code: string; tool: Pr
   const cmp: Comparison =
     tool === "substation"
       ? compareSubstation(A.input as SubstationInput, B.input as SubstationInput)
-      : compareWaterSupply(A.input as WaterSupplyForm, B.input as WaterSupplyForm);
+      : tool === "generator"
+        ? compareGenerator(A.input as GeneratorForm, B.input as GeneratorForm)
+        : compareWaterSupply(A.input as WaterSupplyForm, B.input as WaterSupplyForm);
 
   return (
     <>

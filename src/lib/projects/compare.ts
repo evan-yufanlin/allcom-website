@@ -4,6 +4,8 @@ import { CLEARANCE_LABEL, DOOR_NAME, calculateSubstation, type Clearances, type 
 import { calculateWaterSupply, type OtherUse, type Tank } from "../waterSupply.ts";
 import { JURISDICTION_NAME } from "../waterSupplyData.ts";
 import { deriveWaterSupply, type RowForm, type SystemForm, type WaterSupplyForm } from "../waterSupplyForm.ts";
+import { CLEAR_LABEL as GEN_CLEAR_LABEL, DIKE_RULE_LABEL, calculateGenerator, clearLabel, type Air, type Clearances as GenClearances } from "../generator.ts";
+import { generatorInput, resolveUnit, type GeneratorForm } from "../generatorForm.ts";
 import type { SubstationInput } from "./tools.ts";
 
 export interface Metric {
@@ -185,5 +187,54 @@ export function compareWaterSupply(a: WaterSupplyForm, b: WaterSupplyForm): Comp
   const plan = (f: WaterSupplyForm) =>
     `${f.plan.manual ? "啟用" : "依規定"}；計畫用水量 ${f.plan.planned === null ? "依 V 推估" : `${zh(f.plan.planned)} m³/日`}；前期 ${zh(f.plan.prior)}；基準 ${f.plan.basis === "vd" ? "Vd" : "計畫用水量"}；其他蓄水 ${zh(f.plan.otherStorage)} m³`;
   field("3 日蓄水量檢討設定", plan(a), plan(b));
+  return { metrics, changes };
+}
+
+// ---- 緊急發電機室（docs/generator-spec.md 第 7A.4 節） ----
+
+export function compareGenerator(a: GeneratorForm, b: GeneratorForm): Comparison {
+  const A = calculateGenerator(generatorInput(a));
+  const B = calculateGenerator(generatorInput(b));
+  const louver = (x: Air | null) => (x ? `${zh(x.louverArea)} m²（淨開口 ${zh(x.freeArea)} m²）` : "未輸入風量");
+  const metrics: Metric[] = [
+    txt("機組", A.input.unit.label, B.input.unit.label),
+    num("Standby 容量", A.input.unit.standbyKw, B.input.unit.standbyKw, " kW"),
+    num("機房淨長", A.length, B.length, " mm", 0),
+    num("機房淨寬", A.width, B.width, " mm", 0),
+    num("淨面積", A.area, B.area, " m²", 1),
+    num("耗油量", A.fuelRate, B.fuelRate, " L/h", 1),
+    num("日用油箱", A.tank.capacity, B.tank.capacity, " L", 0),
+    num("儲油槽", A.storage, B.storage, " L", 1),
+    num("管制量倍數（機房）", A.roomMultiple, B.roomMultiple, " 倍"),
+    num("管制量倍數（儲油槽）", A.storageMultiple, B.storageMultiple, " 倍"),
+    txt("進氣百葉面積", louver(A.intake), louver(B.intake)),
+    txt("排氣百葉面積", louver(A.exhaust), louver(B.exhaust)),
+  ];
+  const changes: string[] = [];
+  const field = (label: string, x: string, y: string) => {
+    if (x !== y) changes.push(`${label}：${x || "（空白）"} → ${y || "（空白）"}`);
+  };
+  const opt = (v: number | null, unit: string, empty: string) => (v === null ? empty : `${zh(v)} ${unit}`);
+  const unitText = (f: GeneratorForm) => {
+    const { unit: u, missing } = resolveUnit(f);
+    return `${f.genset ? "" : "自訂："}${u.label}${missing ? "（型錄已無此機型）" : ""}，${zh(u.standbyKw)} kW，${u.size.map((x) => zh(x, 0)).join("×")} mm，耗油 ${opt(u.fuel, "L/h", "依係數")}，附油箱 ${opt(u.baseTank, "L", "無")}`;
+  };
+  field("工程名稱", a.projectName, b.projectName);
+  field("需求容量", `${zh(a.required)} ${a.basis === "kva" ? "kVA" : "kW"}`, `${zh(b.required)} ${b.basis === "kva" ? "kVA" : "kW"}`);
+  field("機組", unitText(a), unitText(b));
+  const sa = a.settings;
+  const sb = b.settings;
+  field("操作面", sa.opSide === "long" ? "前側長邊" : "發電機端", sb.opSide === "long" ? "前側長邊" : "發電機端");
+  for (const k of Object.keys(GEN_CLEAR_LABEL) as (keyof GenClearances)[]) field(clearLabel(k, sb.opSide), `${zh(sa.clear[k], 0)} mm`, `${zh(sb.clear[k], 0)} mm`);
+  field("雙開門寬", opt(sa.doorWidth, "mm", "建議值"), opt(sb.doorWidth, "mm", "建議值"));
+  field("運轉時數", `${zh(sa.hours)} h`, `${zh(sb.hours)} h`);
+  field("日用油箱容量", opt(sa.tankCapacity, "L", "建議值"), opt(sb.tankCapacity, "L", "建議值"));
+  field("防液堤牆厚", `${zh(sa.dikeWall, 0)} mm`, `${zh(sb.dikeWall, 0)} mm`);
+  field("防液堤與油箱距離", DIKE_RULE_LABEL[sa.dikeRule], DIKE_RULE_LABEL[sb.dikeRule]);
+  field("散熱水箱風量", opt(sa.radiatorFlow, "m³/min", "未輸入"), opt(sb.radiatorFlow, "m³/min", "未輸入"));
+  field("燃燒空氣量", opt(sa.combustionFlow, "m³/min", "未輸入"), opt(sb.combustionFlow, "m³/min", "未輸入"));
+  const airText = (x: GeneratorForm["settings"]["intake"]) => `風管 ${zh(x.ductVelocity)} m/s、表面風速 ${zh(x.faceVelocity)} m/s、開口率 ${zh(x.ratio * 100, 0)}%`;
+  field("進氣條件", airText(sa.intake), airText(sb.intake));
+  field("排氣條件", airText(sa.exhaust), airText(sb.exhaust));
   return { metrics, changes };
 }

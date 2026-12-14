@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from "react";
 import GeneratorPlan from "@/components/GeneratorPlan";
 import PdfSaveButton from "@/components/PdfSaveButton";
+import ProjectSaveBar, { type ProjectContext } from "@/components/ProjectSaveBar";
 import { Card, Num, Select, SmallButton, Text } from "@/components/ToolFields";
 import { CATALOGS, GENSETS, GEN_SERIES, TANKS, TANK_SOURCE, VENDOR_NAME, seriesLabel, seriesOf, type GenSet, type Vendor } from "@/data/generators";
 import { dateStamp } from "@/lib/dateStamp";
@@ -20,7 +21,6 @@ import {
   calculateGenerator,
   clearLabel,
   defaultClearances,
-  defaultGenInput,
   doorLine,
   fmt,
   fuelLines,
@@ -39,6 +39,7 @@ import {
   type OpSide,
 } from "@/lib/generator";
 import { buildDrawing } from "@/lib/generatorDrawing";
+import { defaultSettings, findGenset, refOf, type GeneratorForm } from "@/lib/generatorForm";
 
 const CUSTOM = "custom";
 const keyOf = (g: GenSet) => String(GENSETS.indexOf(g));
@@ -50,18 +51,30 @@ const initialPick = () => {
   return keyOf(g);
 };
 
-export default function GeneratorTool() {
-  const [projectName, setProjectName] = useState("");
-  const [required, setRequired] = useState(1000);
-  const [basis, setBasis] = useState<Basis>("kva");
-  const [vendor, setVendor] = useState<Vendor | "all">("all");
-  const [pick, setPick] = useState(initialPick);
-  const [custom, setCustom] = useState<GenUnit>({ label: "自訂機組", standbyKw: 500, size: [3500, 1400, 2000], baseTank: null, fuel: null });
-  const [settings, setSettings] = useState<Settings>(() => {
-    const { unit: _u, ...rest } = defaultGenInput(custom);
-    void _u;
-    return rest;
-  });
+const DEFAULT_CUSTOM: GenUnit = { label: "自訂機組", standbyKw: 500, size: [3500, 1400, 2000], baseTank: null, fuel: null };
+
+/** 專案存檔載入：型錄機組依「系列＋型號＋引擎」對應；型錄已無此機型時改為自訂機組（docs/generator-spec.md 第 7A.2 節） */
+function loadPick(f: GeneratorForm | null | undefined): { pick: string; custom: GenUnit; missing: string } {
+  if (!f) return { pick: initialPick(), custom: DEFAULT_CUSTOM, missing: "" };
+  if (!f.genset) return { pick: CUSTOM, custom: f.unit, missing: "" };
+  const g = findGenset(f.genset);
+  if (g) return { pick: keyOf(g), custom: DEFAULT_CUSTOM, missing: "" };
+  return { pick: CUSTOM, custom: f.unit, missing: `存檔之機組「${f.unit.label}」已不在型錄中，改以存檔時之數值作為自訂機組。` };
+}
+
+export default function GeneratorTool({
+  project,
+  initial,
+  readOnly = false,
+}: { project?: ProjectContext; initial?: GeneratorForm | null; readOnly?: boolean } = {}) {
+  const [loaded] = useState(() => loadPick(initial));
+  const [projectName, setProjectName] = useState(() => initial?.projectName || project?.name || "");
+  const [required, setRequired] = useState(initial?.required ?? 1000);
+  const [basis, setBasis] = useState<Basis>(initial?.basis ?? "kva");
+  const [vendor, setVendor] = useState<Vendor | "all">(initial?.vendor ?? "all");
+  const [pick, setPick] = useState(loaded.pick);
+  const [custom, setCustom] = useState<GenUnit>(loaded.custom);
+  const [settings, setSettings] = useState<Settings>(() => initial?.settings ?? defaultSettings());
   const [today] = useState(() => new Date());
   const set = (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch }));
   const setClear = (k: keyof Clearances, v: number) => setSettings((s) => ({ ...s, clear: { ...s.clear, [k]: v } }));
@@ -73,11 +86,15 @@ export default function GeneratorTool() {
 
   const candidates = pickGensets(required, basis).filter((g) => vendor === "all" || seriesOf(g.series).vendor === vendor);
   const pickSeries = selected?.series ?? GEN_SERIES[0].id;
+  const form: GeneratorForm = { projectName, required, basis, vendor, genset: selected ? refOf(selected) : null, unit, settings };
   const fileName = `緊急發電機室_${unit.label.replace(/[\\/:*?"<>|（）\s]+/g, "_")}-${dateStamp(today, "")}`;
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      {project && <ProjectSaveBar project={project} tool="generator" input={form} />}
+      <fieldset disabled={readOnly} className="contents">
       <Card title="① 機組選型">
+        {loaded.missing && <p className="border border-[var(--phase-r)] p-2 text-[0.75rem] text-[var(--phase-r)]">{loaded.missing}</p>}
         <Text label="工程名稱（選填）" value={projectName} onChange={setProjectName} />
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <Num label="需求容量（Standby）" integer value={required} onChange={(v) => setRequired(v ?? 0)} />
@@ -98,7 +115,7 @@ export default function GeneratorTool() {
           />
         </div>
         <p className="text-[0.72rem] leading-relaxed text-muted">下表列出各系列 Standby 容量 ≧ 需求之最小機型；點選一列即切換計算與平面圖。型錄未列尺寸之機型不列入。</p>
-        <CandidateTable list={candidates} pick={pick} onPick={setPick} />
+        <CandidateTable list={candidates} pick={pick} onPick={readOnly ? () => {} : setPick} />
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
           <Select<string>
@@ -227,6 +244,7 @@ export default function GeneratorTool() {
           <SimpleTable heads={["名詞", "定義", "依據"]} rows={DEFINITIONS.map((d) => [d.term, d.def, d.basis])} />
         </RefToggle>
       </Card>
+      </fieldset>
 
       {valid ? (
         <Results r={r} projectName={projectName} fileName={fileName} generatedOn={dateStamp(today, "/")} />

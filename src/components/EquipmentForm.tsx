@@ -34,10 +34,11 @@ import {
 } from "@/lib/equipment";
 import { Num, Select, Text } from "@/components/ToolFields";
 import { useFillerName, writeBy } from "@/components/fillerName";
+import { taipeiTime } from "@/lib/taipeiTime";
 
 export { useFillerName };
 
-const fmtTime = (iso: string) => new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
+const fmtTime = taipeiTime;
 
 export interface RoomHint {
   floor: string;
