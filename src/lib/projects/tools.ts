@@ -1,10 +1,11 @@
 // 專案可接入之空間檢討工具（docs/projects-spec.md 第 4 節，依階段陸續開放）。
 import { calculateSubstation, type Clearances, type Door, type Equip, type Facing, type Group } from "../substation.ts";
 import { calculateWaterSupply } from "../waterSupply.ts";
+import { GENERATOR_SCHEMA, parseGeneratorForm, summarizeGenerator, type GeneratorSummary } from "../generatorForm.ts";
 import { JURISDICTION_NAME, type Jurisdiction } from "../waterSupplyData.ts";
 import { deriveWaterSupply, parseWaterSupplyForm, type WaterSupplyForm } from "../waterSupplyForm.ts";
 
-export type ProjectToolSlug = "substation" | "water-supply";
+export type ProjectToolSlug = "substation" | "water-supply" | "generator";
 
 export interface ProjectToolInfo {
   slug: string;
@@ -20,7 +21,7 @@ export const PROJECT_TOOLS: ProjectToolInfo[] = [
   { slug: "water-supply", name: "給水水理計算（自來水水箱）", href: "/tools/water-supply", ready: true },
   { slug: "fire-water", name: "消防水池容量檢討", href: "/tools/fire-water", ready: false },
   { slug: "telecom", name: "電信室空間檢討", href: "/tools/telecom", ready: false },
-  { slug: "generator", name: "緊急發電機室", href: "/tools/generator", ready: false },
+  { slug: "generator", name: "緊急發電機室", href: "/tools/generator", ready: true },
   { slug: "parking-ventilation", name: "停車場通風", href: "/tools/parking-ventilation", ready: false },
   { slug: "lightning", name: "避雷設備檢討", href: "/tools/lightning", ready: false },
   { slug: "distribution-room", name: "台電配電場所面積檢討", href: "/tools/distribution-room", ready: false },
@@ -102,6 +103,7 @@ export function summarizeWaterSupply(f: WaterSupplyForm): WaterSupplySummary {
 export const REVIEW_HANDLERS: Record<ProjectToolSlug, { schema: number; parse: (v: unknown) => unknown | null; summarize: (v: never) => unknown }> = {
   substation: { schema: SUBSTATION_SCHEMA, parse: parseSubstationInput, summarize: summarizeSubstation },
   "water-supply": { schema: WATER_SUPPLY_SCHEMA, parse: parseWaterSupplyForm, summarize: summarizeWaterSupply },
+  generator: { schema: GENERATOR_SCHEMA, parse: parseGeneratorForm, summarize: summarizeGenerator },
 };
 
 export const isProjectTool = (t: string): t is ProjectToolSlug => Object.hasOwn(REVIEW_HANDLERS, t);
@@ -117,6 +119,10 @@ export const summaryText = (tool: string, s: unknown): string => {
   if (tool === "water-supply") {
     const x = s as WaterSupplySummary;
     return `${JURISDICTION_NAME[x.jurisdiction] ?? ""}｜一日用水量 V ＝ ${zh(x.v)} m³，一日設計用水量 Vd ＝ ${zh(x.vd)} m³，總表口徑 ${x.meterSize ? `${x.meterSize} mm` : "—"}`;
+  }
+  if (tool === "generator") {
+    const x = s as GeneratorSummary;
+    return `${x.label} Standby ${zh(x.standbyKw)} kW｜機房 ${zh(x.length / 1000)} × ${zh(x.width / 1000)} m（${zh(x.area)} m²）｜日用油箱 ${zh(x.tank)} L`;
   }
   return "";
 };

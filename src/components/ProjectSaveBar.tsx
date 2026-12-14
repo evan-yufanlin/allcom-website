@@ -5,6 +5,7 @@ import Link from "next/link";
 import { saveProjectReview, saveProjectVersion } from "@/app/projects/actions";
 import { Text } from "@/components/ToolFields";
 import type { ProjectToolSlug } from "@/lib/projects/tools";
+import { taipeiTime } from "@/lib/taipeiTime";
 
 export interface ProjectContext {
   code: string;
@@ -15,7 +16,7 @@ export interface ProjectContext {
   versions?: number;
 }
 
-const fmtTime = (iso: string) => new Date(iso).toLocaleString("zh-TW", { timeZone: "Asia/Taipei", hour12: false });
+const fmtTime = taipeiTime;
 
 /** 專案模式：儲存列（修改人、儲存、未儲存提醒、他人已更新時之覆蓋確認） */
 export default function ProjectSaveBar({
