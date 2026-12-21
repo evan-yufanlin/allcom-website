@@ -4,7 +4,8 @@ import SectionHead from "@/components/SectionHead";
 import { BoltIcon, HvacIcon, WaterIcon, FireIcon } from "@/components/icons";
 import { services } from "@/data/services";
 import { industries } from "@/data/industries";
-import { portfolio } from "@/data/portfolio";
+import PortfolioCard from "@/components/PortfolioCard";
+import { featuredPortfolio } from "@/data/portfolio";
 import { news } from "@/data/news";
 
 const heroIcons = [
@@ -160,17 +161,8 @@ export default function HomePage() {
       <section className="px-5 py-13">
         <SectionHead eyebrow="Portfolio" title="精選實績" description="近期案件節錄，完整案例請見實績頁。" />
         <div className="mx-auto grid max-w-2xl grid-cols-1 gap-3.5 sm:grid-cols-2">
-          {portfolio.slice(0, 2).map((p) => (
-            <div key={p.id} className="border border-line">
-              <div className="flex aspect-[4/3] items-end bg-[repeating-linear-gradient(45deg,var(--line)_0,var(--line)_1px,transparent_1px,transparent_14px)] bg-accent-soft p-2.5">
-                <span className="font-mono text-[0.68rem] text-muted">{p.id.toUpperCase()}</span>
-              </div>
-              <div className="p-4">
-                <div className="text-[0.7rem] font-semibold tracking-wide text-accent">{p.category}</div>
-                <h3 className="mt-1 text-[0.92rem] font-bold">{p.title}</h3>
-                <p className="mt-1 text-[0.8rem] text-muted">{p.description}</p>
-              </div>
-            </div>
+          {featuredPortfolio(2).map((p) => (
+            <PortfolioCard key={p.id} item={p} showCategory />
           ))}
         </div>
         <div className="mx-auto mt-5 max-w-2xl text-right">
