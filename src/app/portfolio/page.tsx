@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import PortfolioCard from "@/components/PortfolioCard";
 import { portfolio, portfolioCategories } from "@/data/portfolio";
 
 export const metadata: Metadata = {
@@ -27,15 +28,7 @@ export default function PortfolioPage() {
               <span className="eyebrow mb-4 block">{category}</span>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {items.map((p) => (
-                  <div key={p.id} className="border border-line">
-                    <div className="flex aspect-[4/3] items-end bg-[repeating-linear-gradient(45deg,var(--line)_0,var(--line)_1px,transparent_1px,transparent_14px)] bg-accent-soft p-2.5">
-                      <span className="font-mono text-[0.68rem] text-muted">{p.id.toUpperCase()}</span>
-                    </div>
-                    <div className="p-4">
-                      <h3 className="text-[0.92rem] font-bold leading-snug">{p.title}</h3>
-                      <p className="mt-1 text-[0.8rem] text-muted">{p.description}</p>
-                    </div>
-                  </div>
+                  <PortfolioCard key={p.id} item={p} />
                 ))}
               </div>
             </div>

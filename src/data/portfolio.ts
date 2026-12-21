@@ -1,11 +1,25 @@
 export type PortfolioCategory = "公共工程" | "廠辦" | "住宅開發";
 
+export interface PortfolioPhoto {
+  src: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
 export interface PortfolioItem {
   id: string;
   category: PortfolioCategory;
   title: string;
   description: string;
+  /** 第一張為封面；照片放在 public/portfolio/<id>/，上傳前須移除 EXIF（含 GPS）。 */
+  photos?: PortfolioPhoto[];
+  /** 照片來源標註（提供者要求使用時須標註）。 */
+  credit?: string;
 }
+
+const L = (n: string, alt: string): PortfolioPhoto => ({ src: `/portfolio/county-library/${n}.jpg`, width: 1567, height: 1045, alt });
+const P = (n: string, alt: string): PortfolioPhoto => ({ src: `/portfolio/county-library/${n}.jpg`, width: 1045, height: 1567, alt });
 
 // 決定將案名/業主匿名化處理，不具名呈現。
 export const portfolio: PortfolioItem[] = [
@@ -71,6 +85,16 @@ export const portfolio: PortfolioItem[] = [
     category: "公共工程",
     title: "縣立圖書館新建工程",
     description: "機電設計｜7,000 M²",
+    photos: [
+      L("01", "圖書館正面夜景"),
+      L("02", "圖書館與周邊街區鳥瞰（傍晚）"),
+      L("03", "圖書館與前方草坪鳥瞰（白天）"),
+      L("04", "圖書館與前廣場夜景"),
+      P("05", "圖書館入口步道夜景"),
+      P("06", "圖書館外牆木格柵與玻璃帷幕"),
+      L("07", "室內挑高空間"),
+    ],
+    credit: "圖片提供：寬和建築　攝影：丰宇影像",
   },
   {
     id: "elementary-school",
@@ -123,5 +147,10 @@ export const portfolio: PortfolioItem[] = [
     description: "機電系統規劃設計",
   },
 ];
+
+/** 首頁精選：有照片的案例優先。 */
+export function featuredPortfolio(n: number): PortfolioItem[] {
+  return [...portfolio.filter((p) => p.photos?.length), ...portfolio.filter((p) => !p.photos?.length)].slice(0, n);
+}
 
 export const portfolioCategories: PortfolioCategory[] = ["廠辦", "公共工程", "住宅開發"];
