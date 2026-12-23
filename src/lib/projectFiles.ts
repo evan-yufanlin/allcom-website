@@ -7,6 +7,8 @@ export const MAX_FILE_BYTES = 4 * 1024 * 1024;
 export const MAX_PROJECT_BYTES = 100 * 1024 * 1024;
 export const MAX_TITLE = 60;
 export const MAX_NOTE = 500;
+/** 版次說明（第 4A 節） */
+export const MAX_VERSION_NOTE = 200;
 export const MAX_COMMENT = 1000;
 export const MAX_FILENAME = 120;
 

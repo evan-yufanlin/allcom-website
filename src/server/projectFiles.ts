@@ -15,6 +15,7 @@ export interface FileListRow {
   version: number;
   filename: string;
   size: number;
+  version_note: string;
   comments: number;
   last_comment_at: Date | null;
 }
@@ -23,6 +24,7 @@ export interface FileVersionRow {
   version: number;
   filename: string;
   size: number;
+  note: string;
   created_by: string;
   created_at: Date;
 }
@@ -51,12 +53,12 @@ export async function listFiles(code: string): Promise<FileListRow[]> {
   const sql = await db();
   return sql<FileListRow[]>`
     select f.id::int as id, f.tool, f.title, f.note, f.created_by, f.updated_at,
-      v.version, v.filename, v.size,
+      v.version, v.filename, v.size, v.note as version_note,
       (select count(*)::int from project_file_comments c where c.file_id = f.id) as comments,
       (select max(c.created_at) from project_file_comments c where c.file_id = f.id) as last_comment_at
     from project_files f
     join lateral (
-      select version, filename, size from project_file_versions where file_id = f.id order by version desc limit 1
+      select version, filename, size, note from project_file_versions where file_id = f.id order by version desc limit 1
     ) v on true
     where f.project_code = ${code}
     order by f.updated_at desc`;
@@ -70,7 +72,7 @@ export async function getFile(code: string, id: number): Promise<FileDetail | nu
   if (!f) return null;
   const [versions, comments] = await Promise.all([
     sql<FileVersionRow[]>`
-      select version, filename, size, created_by, created_at from project_file_versions where file_id = ${id} order by version desc`,
+      select version, filename, size, note, created_by, created_at from project_file_versions where file_id = ${id} order by version desc`,
     sql<FileCommentRow[]>`
       select id::int as id, version, body, created_by, created_at from project_file_comments where file_id = ${id} order by created_at, id`,
   ]);
@@ -102,6 +104,8 @@ export interface NewFile {
   tool: string;
   title: string;
   note: string;
+  /** 版次說明（第 4A 節） */
+  versionNote: string;
   filename: string;
   data: Buffer;
   by: string;
@@ -116,8 +120,8 @@ export async function createFile(code: string, f: NewFile): Promise<{ ok: true; 
       insert into project_files (project_code, tool, title, note, created_by)
       values (${code}, ${f.tool}, ${f.title}, ${f.note}, ${f.by}) returning id::int as id`;
     await tx`
-      insert into project_file_versions (file_id, version, filename, size, data, created_by)
-      values (${row.id}, 1, ${f.filename}, ${f.data.length}, ${f.data}, ${f.by})`;
+      insert into project_file_versions (file_id, version, filename, size, data, note, created_by)
+      values (${row.id}, 1, ${f.filename}, ${f.data.length}, ${f.data}, ${f.versionNote}, ${f.by})`;
     await tx`update projects set updated_at = now() where code = ${code}`;
     return { ok: true as const, id: row.id };
   });
@@ -138,8 +142,8 @@ export async function addVersion(
     const [{ next }] = await tx<{ next: number }[]>`
       select coalesce(max(version), 0)::int + 1 as next from project_file_versions where file_id = ${id}`;
     await tx`
-      insert into project_file_versions (file_id, version, filename, size, data, created_by)
-      values (${id}, ${next}, ${f.filename}, ${f.data.length}, ${f.data}, ${f.by})`;
+      insert into project_file_versions (file_id, version, filename, size, data, note, created_by)
+      values (${id}, ${next}, ${f.filename}, ${f.data.length}, ${f.data}, ${f.versionNote}, ${f.by})`;
     await tx`update project_files set title = ${f.title}, note = ${f.note}, updated_at = now() where id = ${id}`;
     await tx`update projects set updated_at = now() where code = ${code}`;
     return { ok: true as const, version: next };
@@ -161,6 +165,17 @@ export async function removeVersion(code: string, id: number, version: number): 
     await tx`update project_files set updated_at = now() where id = ${id}`;
     return { fileLeft: true };
   });
+}
+
+/** 修改版次說明（第 4A.3 節）；不產生新版次。回傳是否找到該版 */
+export async function setVersionNote(code: string, id: number, version: number, note: string): Promise<boolean> {
+  const sql = await db();
+  const rows = await sql`
+    update project_file_versions v set note = ${note}
+    from project_files f
+    where f.id = v.file_id and f.project_code = ${code} and f.id = ${id} and v.version = ${version}
+    returning v.id`;
+  return rows.length > 0;
 }
 
 export async function removeFile(code: string, id: number): Promise<void> {

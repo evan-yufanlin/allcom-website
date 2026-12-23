@@ -102,6 +102,8 @@ async function ensureSchema(sql: Sql) {
       created_at timestamptz not null default now(),
       unique (file_id, version)
     )`;
+  // 版次說明（docs/project-files-spec.md 第 4A 節）
+  await sql`alter table project_file_versions add column if not exists note text not null default ''`;
   await sql`
     create table if not exists project_file_comments (
       id bigserial primary key,

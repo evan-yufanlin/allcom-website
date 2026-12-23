@@ -4,9 +4,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { MAX_COMMENT, MAX_NOTE, MAX_TITLE, checkUpload, cleanFilename, defaultTitle, isFileTool, sameName } from "@/lib/projectFiles";
+import { MAX_COMMENT, MAX_NOTE, MAX_TITLE, MAX_VERSION_NOTE, checkUpload, cleanFilename, defaultTitle, isFileTool, sameName } from "@/lib/projectFiles";
 import { getSession } from "@/server/auth";
-import { addComment, addVersion, createFile, getComment, getFile, removeComment, removeFile, removeVersion } from "@/server/projectFiles";
+import { addComment, addVersion, createFile, getComment, getFile, removeComment, removeFile, removeVersion, setVersionNote } from "@/server/projectFiles";
 
 export type FileFormState = { error?: string; message?: string };
 
@@ -19,6 +19,8 @@ async function requireProject(code: string) {
 const filesPath = (code: string) => `/projects/${encodeURIComponent(code)}/files`;
 const who = (v: FormDataEntryValue | null) => String(v ?? "").trim().slice(0, 40);
 const text = (v: FormDataEntryValue | null, max: number) => String(v ?? "").trim().slice(0, max);
+/** 版次說明：單行，換行改為空白 */
+const oneLine = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_VERSION_NOTE);
 const refresh = (code: string) => revalidatePath(`/projects/${code}`, "layout");
 
 async function readUpload(f: FormData): Promise<{ filename: string; data: Buffer } | { error: string }> {
@@ -40,7 +42,15 @@ export async function uploadFile(code: string, _: FileFormState, f: FormData): P
   const up = await readUpload(f);
   if ("error" in up) return up;
   const title = text(f.get("title"), MAX_TITLE) || defaultTitle(up.filename);
-  const r = await createFile(code, { tool, title, note: text(f.get("note"), MAX_NOTE), filename: up.filename, data: up.data, by });
+  const r = await createFile(code, {
+    tool,
+    title,
+    note: text(f.get("note"), MAX_NOTE),
+    versionNote: oneLine(f.get("vnote")),
+    filename: up.filename,
+    data: up.data,
+    by,
+  });
   if (!r.ok) return { error: r.error };
   refresh(code);
   redirect(`${filesPath(code)}/${r.id}`);
@@ -54,7 +64,14 @@ export async function uploadVersion(code: string, id: number, _: FileFormState, 
   const up = await readUpload(f);
   if ("error" in up) return up;
   const title = text(f.get("title"), MAX_TITLE) || defaultTitle(up.filename);
-  const r = await addVersion(code, id, { title, note: text(f.get("note"), MAX_NOTE), filename: up.filename, data: up.data, by });
+  const r = await addVersion(code, id, {
+    title,
+    note: text(f.get("note"), MAX_NOTE),
+    versionNote: oneLine(f.get("vnote")),
+    filename: up.filename,
+    data: up.data,
+    by,
+  });
   if (!r.ok) return { error: r.error };
   refresh(code);
   redirect(`${filesPath(code)}/${id}?v=${r.version}`);
@@ -71,6 +88,17 @@ export async function deleteFileVersion(code: string, id: number, version: numbe
   const { fileLeft } = await removeVersion(code, id, version);
   refresh(code);
   redirect(fileLeft ? `${filesPath(code)}/${id}` : filesPath(code));
+}
+
+/** 修改版次說明：該版上傳人或管理者（第 4A.3 節） */
+export async function editVersionNote(code: string, id: number, version: number, by: string, note: string): Promise<{ error: string } | void> {
+  const s = await requireProject(code);
+  const file = await getFile(code, id);
+  const v = file?.versions.find((x) => x.version === version);
+  if (!v) return { error: "此版次已被刪除" };
+  if (!s.admin && !sameName(by, v.created_by)) return { error: "只能修改自己上傳之版次的說明；其他請洽管理者" };
+  await setVersionNote(code, id, version, oneLine(note));
+  refresh(code);
 }
 
 /** 刪除整個檔案：管理者，或全部版次皆為本人上傳（第 6.2 節） */
