@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
-import { deleteComment, deleteFileVersion, deleteWholeFile, postComment, uploadFile, uploadVersion } from "@/app/projects/fileActions";
-import { CommentForm, DeleteButton, UploadForm } from "@/components/ProjectFileForms";
+import { deleteComment, deleteFileVersion, deleteWholeFile, editVersionNote, postComment, uploadFile, uploadVersion } from "@/app/projects/fileActions";
+import { CommentForm, DeleteButton, UploadForm, VersionNote } from "@/components/ProjectFileForms";
 import PdfPreview from "@/components/PdfPreview";
 import { Card } from "@/components/ToolFields";
 import { FILE_TOOLS, MAX_PROJECT_BYTES, fileToolName, fmtSize, isFileTool, typeOfFile } from "@/lib/projectFiles";
@@ -52,6 +52,11 @@ function FileRow({ code, f, t }: { code: string; f: FileListRow; t: string }) {
           v{f.version}｜{typeOfFile(f.filename)?.label ?? "檔案"} {fmtSize(f.size)}｜{dt(f.updated_at)}
           {f.created_by && `｜${f.created_by}`}
         </span>
+        {f.version_note && (
+          <span className="line-clamp-1 text-[0.75rem] break-all" title={f.version_note}>
+            v{f.version}：{f.version_note}
+          </span>
+        )}
         {f.comments > 0 && (
           <span className="text-[0.72rem]">
             留言 {f.comments}｜最新留言 {dt(f.last_comment_at!)}
@@ -174,6 +179,12 @@ export async function FileDetailPage({ code, id, version }: { code: string; id: 
           {cur.filename}｜{fmtSize(cur.size)}｜v{cur.version}
           {!isLatest && `（舊版；最新為 v${latest.version}）`}｜{cur.created_by}（{dt(cur.created_at)}）
         </p>
+        {cur.note && (
+          <p className="mt-1 text-[0.85rem] font-bold break-words">
+            <span className="mr-1.5 border border-accent px-1 font-mono text-[0.68rem] text-accent">v{cur.version}</span>
+            {cur.note}
+          </p>
+        )}
         {file.note && <p className="mt-1 text-[0.85rem] leading-relaxed whitespace-pre-line">{file.note}</p>}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {typeOfFile(cur.filename)?.kind !== "download" && (
@@ -205,6 +216,7 @@ export async function FileDetailPage({ code, id, version }: { code: string; id: 
                       v{v.version}
                       {v.version === latest.version && "（最新）"} {v.filename}
                     </span>
+                    <VersionNote note={v.note} action={editVersionNote.bind(null, code, id, v.version)} />
                     <span className="font-mono text-[0.68rem] text-muted">
                       {fmtSize(v.size)}｜{v.created_by}｜{dt(v.created_at)}
                     </span>
@@ -227,7 +239,7 @@ export async function FileDetailPage({ code, id, version }: { code: string; id: 
                 </li>
               ))}
             </ul>
-            <p className="text-[0.72rem] text-muted">上傳人可刪除自己上傳的版次，管理者可刪除全部。</p>
+            <p className="text-[0.72rem] text-muted">上傳人可修改版次說明、刪除自己上傳的版次；管理者可處理全部。</p>
           </Card>
 
           <div id="comments" className="scroll-mt-4">

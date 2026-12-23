@@ -5,7 +5,7 @@
 import { useActionState, useState, useTransition } from "react";
 import type { FileFormState } from "@/app/projects/fileActions";
 import { useFillerName, writeBy } from "@/components/fillerName";
-import { ACCEPT, MAX_COMMENT, MAX_NOTE, MAX_TITLE, checkUpload, cleanFilename, defaultTitle } from "@/lib/projectFiles";
+import { ACCEPT, MAX_COMMENT, MAX_NOTE, MAX_TITLE, MAX_VERSION_NOTE, checkUpload, cleanFilename, defaultTitle } from "@/lib/projectFiles";
 
 type Action = (state: FileFormState, f: FormData) => Promise<FileFormState>;
 
@@ -98,7 +98,11 @@ export function UploadForm({
         />
       </label>
       <label className={label}>
-        說明
+        版次說明（這一版的依據或差異）
+        <input name="vnote" maxLength={MAX_VERSION_NOTE} placeholder="例：依據建築師 2026.12.21 建築圖" className={`${input} font-normal`} />
+      </label>
+      <label className={label}>
+        說明（整個檔案共用）
         <textarea name="note" defaultValue={initial?.note ?? ""} maxLength={MAX_NOTE} rows={3} placeholder="例：HV 進線箱高度待確認" className={`${input} font-normal`} />
       </label>
       <ByField value={by} onChange={setBy} text="上傳人" />
@@ -127,6 +131,55 @@ export function CommentForm({ action }: { action: Action }) {
         {state.error && <span className={errText}>{state.error}</span>}
         {state.message && !pending && <span className="text-[0.78rem] text-muted">{state.message}</span>}
       </div>
+    </form>
+  );
+}
+
+/** 版次說明：顯示並可就地修改（第 4A.3 節；權限由伺服器以姓名判斷） */
+export function VersionNote({ note, action }: { note: string; action: (by: string, note: string) => Promise<{ error: string } | void> }) {
+  const [by] = useFillerName();
+  const [editing, setEditing] = useState(false);
+  const [value, setValue] = useState(note);
+  const [err, setErr] = useState("");
+  const [pending, start] = useTransition();
+  if (!editing)
+    return (
+      <span className="flex flex-wrap items-baseline gap-2 text-[0.8rem]">
+        {note ? <span className="break-words">{note}</span> : <span className="text-muted">（無版次說明）</span>}
+        <button type="button" onClick={() => { setValue(note); setErr(""); setEditing(true); }} className="text-[0.72rem] text-accent underline">
+          {note ? "修改" : "補寫"}
+        </button>
+      </span>
+    );
+  return (
+    <form
+      className="flex flex-wrap items-center gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setErr("");
+        start(async () => {
+          const r = await action(by, value);
+          if (r?.error) setErr(r.error);
+          else setEditing(false);
+        });
+      }}
+    >
+      <input
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        maxLength={MAX_VERSION_NOTE}
+        autoFocus
+        aria-label="版次說明"
+        placeholder="例：依據建築師 2026.12.21 建築圖"
+        className={`${input} min-w-0 flex-1 basis-56 py-1 text-[0.8rem]`}
+      />
+      <button type="submit" disabled={pending} className="bg-accent px-2.5 py-1 text-[0.75rem] font-bold text-white disabled:opacity-50">
+        {pending ? "儲存中…" : "儲存"}
+      </button>
+      <button type="button" onClick={() => setEditing(false)} className="text-[0.75rem] text-muted underline">
+        取消
+      </button>
+      {err && <span className={errText}>{err}</span>}
     </form>
   );
 }
