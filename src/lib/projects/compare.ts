@@ -6,6 +6,8 @@ import { JURISDICTION_NAME } from "../waterSupplyData.ts";
 import { deriveWaterSupply, type RowForm, type SystemForm, type WaterSupplyForm } from "../waterSupplyForm.ts";
 import { CLEAR_LABEL as GEN_CLEAR_LABEL, DIKE_RULE_LABEL, calculateGenerator, clearLabel, type Air, type Clearances as GenClearances } from "../generator.ts";
 import { generatorInput, resolveUnit, type GeneratorForm } from "../generatorForm.ts";
+import { TERMINAL_NAME, calculateLightning } from "../lightning.ts";
+import type { LightningForm } from "../lightningForm.ts";
 import type { SubstationInput } from "./tools.ts";
 
 export interface Metric {
@@ -236,5 +238,54 @@ export function compareGenerator(a: GeneratorForm, b: GeneratorForm): Comparison
   const airText = (x: GeneratorForm["settings"]["intake"]) => `風管 ${zh(x.ductVelocity)} m/s、表面風速 ${zh(x.faceVelocity)} m/s、開口率 ${zh(x.ratio * 100, 0)}%`;
   field("進氣條件", airText(sa.intake), airText(sb.intake));
   field("排氣條件", airText(sa.exhaust), airText(sb.exhaust));
+  return { metrics, changes };
+}
+
+// ---- 避雷設備檢討（docs/lightning-spec.md 第 8.4 節） ----
+
+export function compareLightning(a: LightningForm, b: LightningForm): Comparison {
+  const A = calculateLightning(a.input);
+  const B = calculateLightning(b.input);
+  const spacing = (v: number | null) => (v === null ? "—" : `${zh(v)} m`);
+  const metrics: Metric[] = [
+    txt("是否應設", A.required ? "應設" : "非強制", B.required ? "應設" : "非強制"),
+    num("建築物高度", a.input.height, b.input.height, " m"),
+    num("避雷導線斷面", A.conductor, B.conductor, " mm²", 0),
+    num("外周長", A.perimeter, B.perimeter, " m"),
+    num("引下導線條數", A.downs, B.downs, " 條", 0),
+    txt("平均間距", spacing(A.spacing), spacing(B.spacing)),
+    txt("受雷部型式", TERMINAL_NAME[a.input.terminal], TERMINAL_NAME[b.input.terminal]),
+  ];
+  if (A.protection || B.protection) {
+    const p = (r: typeof A, f: (x: NonNullable<typeof A.protection>) => string) => (r.protection ? f(r.protection) : "—");
+    const judge = (x: NonNullable<typeof A.protection>) => (x.ok === null ? "未輸入保護距離" : x.ok ? "OK" : "不足");
+    const pa = A.protection;
+    const pb = B.protection;
+    // 兩邊皆有數值時列出差值；一邊為富蘭克林、另一邊不是時以文字並列
+    const both = (label: string, x: number | null | undefined, y: number | null | undefined) =>
+      x != null && y != null ? num(label, x, y, " m") : txt(label, x == null ? "—" : `${zh(x)} m`, y == null ? "—" : `${zh(y)} m`);
+    metrics.push(
+      both("針高", pa && a.input.rodHeight, pb && b.input.rodHeight),
+      both("保護半徑", pa?.radius, pb?.radius),
+      both("所需針高", pa?.needed, pb?.needed),
+      txt("保護判定", p(A, judge), p(B, judge)),
+    );
+  }
+  const changes: string[] = [];
+  const field = (label: string, x: string, y: string) => {
+    if (x !== y) changes.push(`${label}：${x || "（空白）"} → ${y || "（空白）"}`);
+  };
+  const ia = a.input;
+  const ib = b.input;
+  const perim = (i: LightningForm["input"]) => (i.perimeterMode === "rect" ? `長 ${zh(i.length)} × 寬 ${zh(i.width)} m` : `直接輸入 ${zh(i.perimeter)} m`);
+  field("工程名稱", a.projectName, b.projectName);
+  field("建築物高度", `${zh(ia.height)} m`, `${zh(ib.height)} m`);
+  field("危險物品倉庫", ia.hazmat ? "是" : "否", ib.hazmat ? "是" : "否");
+  field("外周長", perim(ia), perim(ib));
+  field("受雷部型式", TERMINAL_NAME[ia.terminal], TERMINAL_NAME[ib.terminal]);
+  if (ia.terminal === "franklin" || ib.terminal === "franklin") {
+    field("針高", `${zh(ia.rodHeight)} m`, `${zh(ib.rodHeight)} m`);
+    field("保護距離", ia.distance === null ? "未輸入" : `${zh(ia.distance)} m`, ib.distance === null ? "未輸入" : `${zh(ib.distance)} m`);
+  }
   return { metrics, changes };
 }

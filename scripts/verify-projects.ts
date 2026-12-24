@@ -10,6 +10,9 @@ import { GENSETS } from "../src/data/generators.ts";
 import { calculateGenerator, unitOf } from "../src/lib/generator.ts";
 import { defaultSettings, findGenset, generatorInput, parseGeneratorForm, refOf, resolveUnit, summarizeGenerator, type GeneratorForm } from "../src/lib/generatorForm.ts";
 import { libraryItem } from "../src/lib/substation.ts";
+import { defaultLightningInput } from "../src/lib/lightning.ts";
+import { parseLightningForm, summarizeLightning, type LightningForm } from "../src/lib/lightningForm.ts";
+import { compareLightning } from "../src/lib/projects/compare.ts";
 import { deriveWaterSupply, parseWaterSupplyForm, type WaterSupplyForm } from "../src/lib/waterSupplyForm.ts";
 
 let failed = 0;
@@ -221,6 +224,39 @@ console.log("\n版次比較：給水水理計算");
   check("排氣百葉由未輸入變為有值", c.metrics.find((m) => m.label === "排氣百葉面積")!.changed);
   const same = compareGenerator(form, form);
   check("相同版次無差異", same.changes.length === 0 && same.metrics.every((m) => !m.changed));
+}
+
+console.log("\n避雷設備檢討存檔與比較");
+{
+  const form: LightningForm = {
+    projectName: "測試案",
+    input: { ...defaultLightningInput(), height: 45, perimeterMode: "rect", length: 60, width: 40, terminal: "franklin", rodHeight: 5, distance: 8 },
+  };
+  const parsed = parseLightningForm(JSON.parse(JSON.stringify(form)));
+  check("存檔後載入相同", JSON.stringify(parsed) === JSON.stringify(form));
+  const sum = summarizeLightning(parsed!);
+  const text = summaryText("lightning", sum);
+  check(`摘要：${text}`, sum.required && sum.conductor === 100 && sum.downs === 4 && sum.spacing === 50 && sum.ok === true && text.includes("保護 OK"));
+  check("非富蘭克林無保護判定", summarizeLightning({ ...form, input: { ...form.input, terminal: "ese" } }).ok === null);
+  check("高度為負拒收", parseLightningForm({ ...form, input: { ...form.input, height: -1 } }) === null);
+  check("受雷部型式不明拒收", parseLightningForm({ ...form, input: { ...form.input, terminal: "laser" } }) === null);
+  check("外周長方式不明拒收", parseLightningForm({ ...form, input: { ...form.input, perimeterMode: "circle" } }) === null);
+  check("保護距離可為空", parseLightningForm({ ...form, input: { ...form.input, distance: null } })?.input.distance === null);
+  check("不明欄位捨棄", !("evil" in parseLightningForm({ ...form, evil: 1 })!) && !("evil" in parseLightningForm({ ...form, input: { ...form.input, evil: 1 } })!.input));
+
+  const b: LightningForm = { ...form, input: { ...form.input, height: 32, distance: 10 } };
+  const c = compareLightning(form, b);
+  for (const x of c.changes) console.log("  ·", x);
+  const m = (l: string) => c.metrics.find((x) => x.label === l)!;
+  check(`高度 45 → 32 m：導線 ${m("避雷導線斷面").a} → ${m("避雷導線斷面").b}`, m("避雷導線斷面").diff === "−40 mm²");
+  check(`保護距離 8 → 10 m：判定 ${m("保護判定").a} → ${m("保護判定").b}`, m("保護判定").a === "OK" && m("保護判定").b === "不足");
+  check("輸入差異列出高度與保護距離", c.changes.includes("建築物高度：45 m → 32 m") && c.changes.includes("保護距離：8 m → 10 m"));
+  check("引下條數未變", !m("引下導線條數").changed);
+  check(`所需針高差值：${m("所需針高").diff}`, m("所需針高").diff === "＋1.15 m");
+  const ese = compareLightning({ ...form, input: { ...form.input, terminal: "ese" } }, { ...form, input: { ...form.input, terminal: "ese", height: 18 } });
+  check("ESE 不列針高比較", !ese.metrics.some((x) => x.label === "針高") && ese.metrics.find((x) => x.label === "是否應設")!.b === "非強制");
+  const same = compareLightning(form, form);
+  check("相同版次無差異", same.changes.length === 0 && same.metrics.every((x) => !x.changed));
 }
 
 console.log(failed ? `\n${failed} 項不符` : "\n全部吻合");
