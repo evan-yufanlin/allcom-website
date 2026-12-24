@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import PdfSaveButton from "@/components/PdfSaveButton";
+import ProjectSaveBar, { type ProjectContext } from "@/components/ProjectSaveBar";
 import { Card, Check as CheckBox, Num, Select, Text } from "@/components/ToolFields";
 import { dateStamp } from "@/lib/dateStamp";
 import {
@@ -20,12 +21,18 @@ import {
   type LightningResult,
   type Step,
 } from "@/lib/lightning";
+import type { LightningForm } from "@/lib/lightningForm";
 
 const TERMINALS: AirTerminal[] = ["unset", "franklin", "ese", "multi", "other"];
 
-export default function LightningTool() {
-  const [projectName, setProjectName] = useState("");
-  const [p, setP] = useState<LightningInput>(defaultLightningInput);
+/** project：專案模式（顯示存檔列）；initial：載入之存檔；readOnly：版次檢視（docs/lightning-spec.md 第 8 節） */
+export default function LightningTool({
+  project,
+  initial,
+  readOnly = false,
+}: { project?: ProjectContext; initial?: LightningForm | null; readOnly?: boolean } = {}) {
+  const [projectName, setProjectName] = useState(() => (initial ? initial.projectName : (project?.name ?? "")));
+  const [p, setP] = useState<LightningInput>(() => initial?.input ?? defaultLightningInput());
   const [today] = useState(() => new Date());
   const set = (patch: Partial<LightningInput>) => setP((cur) => ({ ...cur, ...patch }));
 
@@ -33,8 +40,12 @@ export default function LightningTool() {
   const ready = p.height > 0;
   const fileName = `避雷設備檢討_H${fmt(p.height)}m-${dateStamp(today, "")}`;
 
+  const form: LightningForm = { projectName, input: p };
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      {project && <ProjectSaveBar project={project} tool="lightning" input={form} />}
+      <fieldset disabled={readOnly} className="contents">
       <Card title="① 建築物資料">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           <Text label="工程名稱（選填）" value={projectName} onChange={setProjectName} className="sm:col-span-2" />
@@ -94,6 +105,7 @@ export default function LightningTool() {
           <p className="border-l-2 border-accent pl-2.5 text-[0.75rem] leading-relaxed">{TERMINAL_NOTE}</p>
         )}
       </Card>
+      </fieldset>
 
       {ready ? (
         <Results result={result} projectName={projectName} fileName={fileName} generatedOn={dateStamp(today, "/")} />
