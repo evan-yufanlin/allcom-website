@@ -3,11 +3,12 @@ import { calculateSubstation, type Clearances, type Door, type Equip, type Facin
 import { calculateWaterSupply } from "../waterSupply.ts";
 import { GENERATOR_SCHEMA, parseGeneratorForm, summarizeGenerator, type GeneratorSummary } from "../generatorForm.ts";
 import { TERMINAL_NAME } from "../lightning.ts";
+import { PARKING_VENT_SCHEMA, parseParkingVentForm, summarizeParkingVent, type ParkingVentSummary } from "../parkingVentForm.ts";
 import { LIGHTNING_SCHEMA, parseLightningForm, summarizeLightning, type LightningSummary } from "../lightningForm.ts";
 import { JURISDICTION_NAME, type Jurisdiction } from "../waterSupplyData.ts";
 import { deriveWaterSupply, parseWaterSupplyForm, type WaterSupplyForm } from "../waterSupplyForm.ts";
 
-export type ProjectToolSlug = "substation" | "water-supply" | "generator" | "lightning";
+export type ProjectToolSlug = "substation" | "water-supply" | "generator" | "lightning" | "parking-ventilation";
 
 export interface ProjectToolInfo {
   slug: string;
@@ -24,7 +25,7 @@ export const PROJECT_TOOLS: ProjectToolInfo[] = [
   { slug: "fire-water", name: "消防水池容量檢討", href: "/tools/fire-water", ready: false },
   { slug: "telecom", name: "電信室空間檢討", href: "/tools/telecom", ready: false },
   { slug: "generator", name: "緊急發電機室", href: "/tools/generator", ready: true },
-  { slug: "parking-ventilation", name: "停車場通風", href: "/tools/parking-ventilation", ready: false },
+  { slug: "parking-ventilation", name: "停車場通風", href: "/tools/parking-ventilation", ready: true },
   { slug: "lightning", name: "避雷設備檢討", href: "/tools/lightning", ready: true },
   { slug: "distribution-room", name: "台電配電場所面積檢討", href: "/tools/distribution-room", ready: false },
 ];
@@ -107,6 +108,7 @@ export const REVIEW_HANDLERS: Record<ProjectToolSlug, { schema: number; parse: (
   "water-supply": { schema: WATER_SUPPLY_SCHEMA, parse: parseWaterSupplyForm, summarize: summarizeWaterSupply },
   generator: { schema: GENERATOR_SCHEMA, parse: parseGeneratorForm, summarize: summarizeGenerator },
   lightning: { schema: LIGHTNING_SCHEMA, parse: parseLightningForm, summarize: summarizeLightning },
+  "parking-ventilation": { schema: PARKING_VENT_SCHEMA, parse: parseParkingVentForm, summarize: summarizeParkingVent },
 };
 
 export const isProjectTool = (t: string): t is ProjectToolSlug => Object.hasOwn(REVIEW_HANDLERS, t);
@@ -126,6 +128,10 @@ export const summaryText = (tool: string, s: unknown): string => {
   if (tool === "generator") {
     const x = s as GeneratorSummary;
     return `${x.label} Standby ${zh(x.standbyKw)} kW｜機房 ${zh(x.length / 1000)} × ${zh(x.width / 1000)} m（${zh(x.area)} m²）｜日用油箱 ${zh(x.tank)} L`;
+  }
+  if (tool === "parking-ventilation") {
+    const x = s as ParkingVentSummary;
+    return `合計通風量 ${zh(x.totalFlow)} m³/h（各層最大 ${zh(x.maxFlow)} m³/h）｜${x.simultaneous ? "同時" : "分時"}運轉｜管道間 ${zh(x.ductArea)} m²｜排氣百葉 ${zh(x.exhaustArea)} m²、進氣百葉 ${zh(x.intakeArea)} m²${x.fans !== null ? `｜風機 ${x.fans} 台` : ""}`;
   }
   if (tool === "lightning") {
     const x = s as LightningSummary;

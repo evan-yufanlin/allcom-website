@@ -12,7 +12,9 @@ import { defaultSettings, findGenset, generatorInput, parseGeneratorForm, refOf,
 import { libraryItem } from "../src/lib/substation.ts";
 import { defaultLightningInput } from "../src/lib/lightning.ts";
 import { parseLightningForm, summarizeLightning, type LightningForm } from "../src/lib/lightningForm.ts";
-import { compareLightning } from "../src/lib/projects/compare.ts";
+import { compareLightning, compareParkingVent } from "../src/lib/projects/compare.ts";
+import { defaultVentInput } from "../src/lib/parkingVent.ts";
+import { parseParkingVentForm, summarizeParkingVent, type ParkingVentForm } from "../src/lib/parkingVentForm.ts";
 import { deriveWaterSupply, parseWaterSupplyForm, type WaterSupplyForm } from "../src/lib/waterSupplyForm.ts";
 
 let failed = 0;
@@ -256,6 +258,50 @@ console.log("\n避雷設備檢討存檔與比較");
   const ese = compareLightning({ ...form, input: { ...form.input, terminal: "ese" } }, { ...form, input: { ...form.input, terminal: "ese", height: 18 } });
   check("ESE 不列針高比較", !ese.metrics.some((x) => x.label === "針高") && ese.metrics.find((x) => x.label === "是否應設")!.b === "非強制");
   const same = compareLightning(form, form);
+  check("相同版次無差異", same.changes.length === 0 && same.metrics.every((x) => !x.changed));
+}
+
+console.log("\n停車場通風檢討存檔與比較");
+{
+  // B1 3,000 m²；B2～B3 每層 2,500 m²（2 層）；25 m³/h·m²；單台風機 20,000 m³/h
+  const form: ParkingVentForm = {
+    projectName: "測試案",
+    input: {
+      ...defaultVentInput(),
+      fanFlow: 20000,
+      floors: [
+        { label: "B1", floors: 1, area: 3000 },
+        { label: "B2～B3", floors: 2, area: 2500 },
+      ],
+    },
+  };
+  const parsed = parseParkingVentForm(JSON.parse(JSON.stringify({ ...form, extra: 1 })));
+  check("存檔格式往返一致（不明欄位捨棄）", JSON.stringify(parsed) === JSON.stringify(form));
+  check("拒收負面積", parseParkingVentForm({ ...form, input: { ...form.input, floors: [{ label: "B1", floors: 1, area: -1 }] } }) === null);
+  check("拒收開口率 > 100%", parseParkingVentForm({ ...form, input: { ...form.input, freeRatio: 1.5 } }) === null);
+  const s = summarizeParkingVent(form);
+  check(`合計 ${s.totalFlow}、最大 ${s.maxFlow} m³/h`, s.totalFlow === 200000 && s.maxFlow === 75000);
+  check(`管道間 ${s.ductArea} m²（75,000 ÷ 3,600 ÷ 8）`, s.ductArea === 2.6);
+  check(`排氣百葉 ${s.exhaustArea}、進氣百葉 ${s.intakeArea} m²`, s.exhaustArea === 8.33 && s.intakeArea === 10.42);
+  check(`風機 ${s.fans} 台（4 ＋ 4 × 2）`, s.fans === 12);
+  const text = summaryText("parking-ventilation", s);
+  console.log("  摘要：", text);
+  check("摘要文字", text === "合計通風量 200,000 m³/h（各層最大 75,000 m³/h）｜分時運轉｜管道間 2.6 m²｜排氣百葉 8.33 m²、進氣百葉 10.42 m²｜風機 12 台");
+  const noFan = summaryText("parking-ventilation", summarizeParkingVent({ ...form, input: { ...form.input, fanFlow: null } }));
+  check("未輸入風機風量時不列台數", !noFan.includes("風機"));
+
+  const b: ParkingVentForm = {
+    ...form,
+    input: { ...form.input, simultaneous: true, floors: [{ label: "B1", floors: 1, area: 3200 }, form.input.floors[1], { label: "B4", floors: 1, area: 2000 }] },
+  };
+  const c = compareParkingVent(form, b);
+  for (const x of c.changes) console.log("  ·", x);
+  const m = (l: string) => c.metrics.find((x) => x.label === l)!;
+  check(`運轉方式：${m("運轉方式").a} → ${m("運轉方式").b}`, m("運轉方式").changed);
+  check(`合計通風量差值 ${m("合計通風量").diff}`, m("合計通風量").diff === "＋55,000 m³/h");
+  check(`管道間 ${m("管道間斷面").a} → ${m("管道間斷面").b}`, m("管道間斷面").b === "8.85 m²");
+  check("輸入差異列出樓層修改、新增及運轉方式", c.changes.some((x) => x.includes("B1") && x.includes("3,200")) && c.changes.some((x) => x.includes("B4")) && c.changes.includes("運轉方式：分時運轉 → 各層同時運轉"));
+  const same = compareParkingVent(form, form);
   check("相同版次無差異", same.changes.length === 0 && same.metrics.every((x) => !x.changed));
 }
 
