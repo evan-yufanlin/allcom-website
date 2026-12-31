@@ -6,14 +6,16 @@ import type { ReactNode } from "react";
 import { deleteProjectVersion, restoreProjectVersion } from "@/app/projects/actions";
 import GeneratorTool from "@/components/GeneratorTool";
 import LightningTool from "@/components/LightningTool";
+import ParkingVentTool from "@/components/ParkingVentTool";
 import SubstationPlan from "@/components/SubstationPlan";
 import SubstationTool from "@/components/SubstationTool";
 import { Card } from "@/components/ToolFields";
 import { DeleteVersionButton, RestoreVersionButton } from "@/components/VersionActions";
 import WaterSupplyTool from "@/components/WaterSupplyTool";
-import { compareGenerator, compareLightning, compareSubstation, compareWaterSupply, type Comparison } from "@/lib/projects/compare";
+import { compareGenerator, compareLightning, compareParkingVent, compareSubstation, compareWaterSupply, type Comparison } from "@/lib/projects/compare";
 import type { GeneratorForm } from "@/lib/generatorForm";
 import type { LightningForm } from "@/lib/lightningForm";
+import type { ParkingVentForm } from "@/lib/parkingVentForm";
 import { PROJECT_TOOLS, REVIEW_HANDLERS, summaryText, type ProjectToolSlug, type SubstationInput } from "@/lib/projects/tools";
 import { calculateSubstation } from "@/lib/substation";
 import { buildDrawing } from "@/lib/substationDrawing";
@@ -221,6 +223,8 @@ export async function VersionViewPage({ code, tool, id }: { code: string; tool: 
           <GeneratorTool initial={parsed as GeneratorForm} readOnly />
         ) : tool === "lightning" ? (
           <LightningTool initial={parsed as LightningForm} readOnly />
+        ) : tool === "parking-ventilation" ? (
+          <ParkingVentTool initial={parsed as ParkingVentForm} readOnly />
         ) : (
           <WaterSupplyTool initial={parsed as WaterSupplyForm} readOnly />
         )}
@@ -263,7 +267,9 @@ export async function ComparePage({ code, tool, a, b }: { code: string; tool: Pr
         ? compareGenerator(A.input as GeneratorForm, B.input as GeneratorForm)
         : tool === "lightning"
           ? compareLightning(A.input as LightningForm, B.input as LightningForm)
-          : compareWaterSupply(A.input as WaterSupplyForm, B.input as WaterSupplyForm);
+          : tool === "parking-ventilation"
+            ? compareParkingVent(A.input as ParkingVentForm, B.input as ParkingVentForm)
+            : compareWaterSupply(A.input as WaterSupplyForm, B.input as WaterSupplyForm);
 
   return (
     <>

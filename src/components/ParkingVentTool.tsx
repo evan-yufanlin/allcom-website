@@ -2,6 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import PdfSaveButton from "@/components/PdfSaveButton";
+import ProjectSaveBar, { type ProjectContext } from "@/components/ProjectSaveBar";
+import type { ParkingVentForm } from "@/lib/parkingVentForm";
 import { Card, Check as CheckBox, Num, RemoveButton, SmallButton, Text } from "@/components/ToolFields";
 import { dateStamp } from "@/lib/dateStamp";
 import {
@@ -24,15 +26,24 @@ type FloorUI = VentFloor & { id: number };
 let nextId = 1;
 const newId = () => nextId++;
 
-export default function ParkingVentTool() {
-  const [projectName, setProjectName] = useState("");
-  const [p, setP] = useState<Omit<VentInput, "floors"> & { floors: FloorUI[] }>(() => ({
-    ...defaultVentInput(),
-    floors: [
-      { id: newId(), label: "B1", floors: 1, area: 0 },
-      { id: newId(), label: "B2", floors: 1, area: 0 },
-    ],
-  }));
+/** project：專案模式（顯示存檔列）；initial：載入之存檔；readOnly：版次檢視（docs/parking-ventilation-spec.md 第 8 節） */
+export default function ParkingVentTool({
+  project,
+  initial,
+  readOnly = false,
+}: { project?: ProjectContext; initial?: ParkingVentForm | null; readOnly?: boolean } = {}) {
+  const [projectName, setProjectName] = useState(() => (initial ? initial.projectName : (project?.name ?? "")));
+  const [p, setP] = useState<Omit<VentInput, "floors"> & { floors: FloorUI[] }>(() =>
+    initial
+      ? { ...initial.input, floors: initial.input.floors.map((f) => ({ ...f, id: newId() })) }
+      : {
+          ...defaultVentInput(),
+          floors: [
+            { id: newId(), label: "B1", floors: 1, area: 0 },
+            { id: newId(), label: "B2", floors: 1, area: 0 },
+          ],
+        },
+  );
   const [today] = useState(() => new Date());
   const set = (patch: Partial<Omit<VentInput, "floors">>) => setP((cur) => ({ ...cur, ...patch }));
   const setFloor = (id: number, patch: Partial<FloorUI>) =>
@@ -42,8 +53,15 @@ export default function ParkingVentTool() {
   const ready = r.totalFlow > 0;
   const fileName = `停車場通風_${fmt(r.totalFlow, 0)}CMH-${dateStamp(today, "")}`;
 
+  const form: ParkingVentForm = {
+    projectName,
+    input: { ...p, floors: p.floors.map(({ label, floors, area }) => ({ label, floors, area })) },
+  };
+
   return (
     <div className="mx-auto flex max-w-3xl flex-col gap-6">
+      {project && <ProjectSaveBar project={project} tool="parking-ventilation" input={form} />}
+      <fieldset disabled={readOnly} className="contents">
       <Card title="① 各層停車樓地板面積" aside={<SmallButton onClick={() => setP((c) => ({ ...c, floors: [...c.floors, { id: newId(), label: `B${c.floors.length + 1}`, floors: 1, area: 0 }] }))}>＋ 樓層</SmallButton>}>
         <Text label="工程名稱（選填）" value={projectName} onChange={setProjectName} />
         {p.floors.map((f) => (
@@ -79,6 +97,7 @@ export default function ParkingVentTool() {
           <DefTable />
         </RefToggle>
       </Card>
+      </fieldset>
 
       {ready ? (
         <Results r={r} projectName={projectName} fileName={fileName} generatedOn={dateStamp(today, "/")} />

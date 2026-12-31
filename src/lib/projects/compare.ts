@@ -8,6 +8,8 @@ import { CLEAR_LABEL as GEN_CLEAR_LABEL, DIKE_RULE_LABEL, calculateGenerator, cl
 import { generatorInput, resolveUnit, type GeneratorForm } from "../generatorForm.ts";
 import { TERMINAL_NAME, calculateLightning } from "../lightning.ts";
 import type { LightningForm } from "../lightningForm.ts";
+import { calculateVent, type VentFloor } from "../parkingVent.ts";
+import type { ParkingVentForm } from "../parkingVentForm.ts";
 import type { SubstationInput } from "./tools.ts";
 
 export interface Metric {
@@ -287,5 +289,43 @@ export function compareLightning(a: LightningForm, b: LightningForm): Comparison
     field("針高", `${zh(ia.rodHeight)} m`, `${zh(ib.rodHeight)} m`);
     field("保護距離", ia.distance === null ? "未輸入" : `${zh(ia.distance)} m`, ib.distance === null ? "未輸入" : `${zh(ib.distance)} m`);
   }
+  return { metrics, changes };
+}
+
+// ---- 停車場通風（docs/parking-ventilation-spec.md 第 8.4 節） ----
+
+export function compareParkingVent(a: ParkingVentForm, b: ParkingVentForm): Comparison {
+  const A = calculateVent(a.input);
+  const B = calculateVent(b.input);
+  const mode = (f: ParkingVentForm) => (f.input.simultaneous ? "各層同時運轉" : "分時運轉");
+  const fans = (v: number | null) => (v === null ? "未輸入風機風量" : `${v} 台`);
+  const metrics: Metric[] = [
+    num("合計通風量", A.totalFlow, B.totalFlow, " m³/h", 0),
+    num("各層最大通風量", A.maxFlow, B.maxFlow, " m³/h", 0),
+    txt("運轉方式", mode(a), mode(b)),
+    num("計算風量（管道、百葉）", A.designFlow, B.designFlow, " m³/h", 0),
+    num("管道間斷面", A.ductArea, B.ductArea, " m²"),
+    num("排氣百葉總面積", A.exhaust.grossArea, B.exhaust.grossArea, " m²"),
+    num("排氣百葉淨開口", A.exhaust.freeArea, B.exhaust.freeArea, " m²"),
+    num("進氣百葉總面積", A.intake.grossArea, B.intake.grossArea, " m²"),
+    num("進氣百葉淨開口", A.intake.freeArea, B.intake.freeArea, " m²"),
+    A.totalFans !== null && B.totalFans !== null ? num("風機台數", A.totalFans, B.totalFans, " 台", 0) : txt("風機台數", fans(A.totalFans), fans(B.totalFans)),
+  ];
+  const changes: string[] = [];
+  const field = (label: string, x: string, y: string) => {
+    if (x !== y) changes.push(`${label}：${x || "（空白）"} → ${y || "（空白）"}`);
+  };
+  const ia = a.input;
+  const ib = b.input;
+  field("工程名稱", a.projectName, b.projectName);
+  const floorText = (f: VentFloor) => `${f.label || "（未命名）"} ${f.floors} 層，每層 ${zh(f.area)} m²`;
+  listDiff("樓層", ia.floors, ib.floors, floorText, changes);
+  field("通風量", `${zh(ia.rate)} m³/h·m²`, `${zh(ib.rate)} m³/h·m²`);
+  field("單台風機風量", ia.fanFlow === null ? "未輸入" : `${zh(ia.fanFlow)} m³/h`, ib.fanFlow === null ? "未輸入" : `${zh(ib.fanFlow)} m³/h`);
+  field("管道風速", `${zh(ia.ductVelocity)} m/s`, `${zh(ib.ductVelocity)} m/s`);
+  field("進氣百葉表面風速", `${zh(ia.intakeVelocity)} m/s`, `${zh(ib.intakeVelocity)} m/s`);
+  field("排氣百葉表面風速", `${zh(ia.exhaustVelocity)} m/s`, `${zh(ib.exhaustVelocity)} m/s`);
+  field("百葉開口率", `${zh(ia.freeRatio * 100, 0)}%`, `${zh(ib.freeRatio * 100, 0)}%`);
+  field("運轉方式", mode(a), mode(b));
   return { metrics, changes };
 }
